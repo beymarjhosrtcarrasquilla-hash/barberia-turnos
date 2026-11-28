@@ -23,7 +23,7 @@ create table if not exists public.reservas (
   servicio_id text not null references public.servicios(id),
   fecha date not null,
   hora time not null,
-  estado text not null default 'confirmado' check (estado in ('pendiente','confirmado','completado','cancelado')),
+  estado text not null default 'pendiente' check (estado in ('pendiente','confirmado','completado','cancelado')),
   notas text check (notas is null or char_length(notas) <= 300),
   creado_en timestamptz not null default now()
 );
@@ -104,7 +104,7 @@ create policy dias_cerrados_barbero_escritura on public.dias_cerrados
   with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'barbero');
 
 -- Crear reserva (unica operacion de escritura del cliente anonimo).
--- security definer: valida y fuerza estado 'confirmado'; el cliente no elige id, estado ni codigo.
+-- security definer: valida y fuerza estado 'pendiente'; el cliente no elige id, estado ni codigo.
 create or replace function public.crear_reserva(
   p_cliente text, p_telefono text, p_email text, p_servicio_id text,
   p_fecha date, p_hora time, p_notas text

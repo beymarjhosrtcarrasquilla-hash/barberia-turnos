@@ -353,7 +353,7 @@ function configurarEventosFormulario() {
     const honeypot = document.getElementById('empresaUrl')?.value.trim();
     if (honeypot) {
       bookingForm.reset();
-      mostrarToast('¡Tu turno ha sido confirmado con éxito!', 'success');
+      mostrarToast('¡Solicitud enviada! El barbero confirmará tu turno pronto.', 'success');
       actualizarResumen();
       return;
     }

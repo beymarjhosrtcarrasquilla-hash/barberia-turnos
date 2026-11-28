@@ -10,7 +10,6 @@ import {
   alternarDiaCerradoAsync,
   tieneSesionBarberoSupabase,
   iniciarSesionBarberoSupabase,
-  obtenerBarberoActualSupabase,
   cerrarSesionBarberoSupabase,
   formatearFechaISO,
   formatearCOP,
@@ -38,7 +37,6 @@ let turnosVisiblesActuales = [];
 // Elementos DOM de Autenticación
 const authSection = document.getElementById('authSection');
 const adminContent = document.getElementById('adminContent');
-const barberoNombreHeader = document.getElementById('barberoNombreHeader');
 const supabaseAuthForm = document.getElementById('supabaseAuthForm');
 const barberoEmail = document.getElementById('barberoEmail');
 const barberoPassword = document.getElementById('barberoPassword');
@@ -176,19 +174,6 @@ function actualizarCabeceraBarbero(autenticado) {
   }
   if (btnLogout) {
     btnLogout.style.display = autenticado ? 'inline-flex' : 'none';
-  }
-  if (!barberoNombreHeader) return;
-  if (!autenticado) {
-    barberoNombreHeader.style.display = 'none';
-    barberoNombreHeader.textContent = '';
-    return;
-  }
-  const barbero = obtenerBarberoActualSupabase();
-  if (barbero?.nombre) {
-    barberoNombreHeader.textContent = `💈 ${barbero.nombre}`;
-    barberoNombreHeader.style.display = 'inline-flex';
-  } else {
-    barberoNombreHeader.style.display = 'none';
   }
 }
 
@@ -552,10 +537,11 @@ async function cargarTurnos() {
   } catch (err) {
     mostrarToast(err.message, 'error');
   }
+  const esPendiente = (r) => String(r.estado || '').trim().toLowerCase() === 'pendiente';
   const todasDelDia = todas.filter(r => r.fecha === estadoPanel.fechaActual);
-  const reservasDia = todasDelDia.filter(r => r.estado !== 'pendiente');
+  const reservasDia = todasDelDia.filter(r => !esPendiente(r));
   const solicitudesPendientes = todas
-    .filter(r => r.estado === 'pendiente')
+    .filter(esPendiente)
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
 
   renderizarBloqueos(todasDelDia, disp);
