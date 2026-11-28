@@ -18,28 +18,34 @@
 <body>
 
   <!-- Barra de Navegación Barbero -->
-  <header class="navbar">
+  <header class="navbar navbar-barbero">
     <div class="container nav-content">
       <div class="brand">
-        <svg class="brand-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.5" opacity="0.35"/>
-          <path d="M8 16L16.5 7.5a1.5 1.5 0 0 1 2.1 2.1L12.5 15.7"/>
-          <path d="M6.4 17.6l2.4-2.4"/>
-          <path d="M9.5 8.5l5.8 5.8"/>
-          <circle cx="7.8" cy="7.8" r="1.3"/>
-          <circle cx="16.2" cy="16.2" r="1.3"/>
+        <svg class="brand-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="6" cy="6" r="3"/>
+          <circle cx="6" cy="18" r="3"/>
+          <path d="M8.12 8.12 12 12"/>
+          <path d="M20 4 8.12 15.88"/>
+          <path d="M14.8 14.8 20 20"/>
+          <circle cx="12" cy="12" r="0.8" fill="currentColor"/>
         </svg>
-        <span>FrankBarber • Barbero</span>
-        <span id="barberoNombreHeader" class="nav-btn" style="display: none; font-size: 0.78rem; padding: 4px 10px; pointer-events: none;"></span>
+        <span class="brand-title">FrankBarber <span class="brand-sep" aria-hidden="true">•</span> Barbero</span>
       </div>
-      <nav class="nav-links" style="flex-wrap: wrap;">
+      <nav class="nav-links" aria-label="Acciones del portal">
         <a href="./index.html" class="nav-btn">
           ← Portal Clientes
         </a>
-        <button type="button" id="btnCopiarEnlace" class="nav-btn" style="display: none;" title="Copiar enlace limpio para clientes">
-          🔗 Copiar enlace para clientes
+        <button type="button" id="btnCopiarEnlace" class="nav-btn nav-btn-icon" style="display: none;" title="Copiar enlace limpio para clientes" aria-label="Copiar enlace para clientes">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="18" cy="5" r="3"/>
+            <circle cx="6" cy="12" r="3"/>
+            <circle cx="18" cy="19" r="3"/>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+          </svg>
         </button>
-        <button type="button" id="btnLogout" class="nav-btn" style="display: none; color: var(--danger); border-color: rgba(239, 68, 68, 0.2);">
+        <span id="barberoNombreHeader" class="nav-btn nav-badge" style="display: none;"></span>
+        <button type="button" id="btnLogout" class="nav-btn nav-btn-logout" style="display: none;">
           Salir
         </button>
       </nav>

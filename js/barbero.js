@@ -120,7 +120,8 @@ function configurarCompartirClientes() {
   const btnCopiar = document.getElementById('btnCopiarEnlace');
   if (!btnCopiar) return;
 
-  const textoOriginal = btnCopiar.textContent.trim();
+  const htmlOriginal = btnCopiar.innerHTML;
+  const htmlCopiado = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>';
   let timerFeedback = null;
 
   btnCopiar.addEventListener('click', async () => {
@@ -145,10 +146,12 @@ function configurarCompartirClientes() {
       }
 
       mostrarToast('¡Link copiado! Pégalo en tu historia o chat', 'success');
-      btnCopiar.textContent = '✅ ¡Link copiado!';
+      btnCopiar.innerHTML = htmlCopiado;
+      btnCopiar.classList.add('is-copied');
       clearTimeout(timerFeedback);
       timerFeedback = setTimeout(() => {
-        btnCopiar.textContent = textoOriginal;
+        btnCopiar.innerHTML = htmlOriginal;
+        btnCopiar.classList.remove('is-copied');
       }, 2500);
     } catch {
       mostrarToast(`Copia este enlace: ${urlClientes}`, 'info');
