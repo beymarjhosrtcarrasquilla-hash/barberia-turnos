@@ -58,13 +58,13 @@ begin
     raise exception 'Ya tienes una cita activa para este día o alcanzaste el límite temporal de reservas.';
   end if;
 
-  insert into public.reservas (cliente, telefono, email, servicio_id, fecha, hora, notas)
+  insert into public.reservas (cliente, telefono, email, servicio_id, fecha, hora, estado, notas)
   values (trim(p_cliente), trim(p_telefono), nullif(trim(p_email), ''), p_servicio_id, p_fecha, p_hora,
-          nullif(left(trim(coalesce(p_notas, '')), 300), ''))
+          'pendiente', nullif(left(trim(coalesce(p_notas, '')), 300), ''))
   returning * into v_row;
 
   -- Devuelve solo lo necesario para el comprobante del propio cliente
-  return jsonb_build_object('codigo', v_row.codigo, 'fecha', v_row.fecha, 'hora', v_row.hora);
+  return jsonb_build_object('codigo', v_row.codigo, 'fecha', v_row.fecha, 'hora', v_row.hora, 'estado', v_row.estado);
 end $$;
 
 revoke all on function public.crear_reserva(text,text,text,text,date,time,text) from public;

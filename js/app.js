@@ -388,7 +388,7 @@ function configurarEventosFormulario() {
 
       // Notificar éxito y abrir modal
       mostrarModalConfirmacion(nuevaReserva);
-      mostrarToast('¡Tu turno ha sido confirmado con éxito!', 'success');
+      mostrarToast('¡Solicitud enviada! El barbero confirmará tu turno pronto.', 'success');
 
       // Limpiar formulario y refrescar slots
       bookingForm.reset();
@@ -410,6 +410,18 @@ function configurarEventosFormulario() {
  * Despliega el comprobante modal con opciones de compartir y calendario
  */
 function mostrarModalConfirmacion(reserva) {
+  const modalTitulo = document.getElementById('modalConfirmacionTitulo');
+  const modalSubtitulo = document.getElementById('modalConfirmacionSubtitulo');
+  const esPendiente = reserva.estado === 'pendiente';
+  if (modalTitulo) {
+    modalTitulo.textContent = esPendiente ? 'Solicitud de Turno Enviada' : 'Reserva Confirmada';
+  }
+  if (modalSubtitulo) {
+    modalSubtitulo.textContent = esPendiente
+      ? 'Tu solicitud quedó pendiente. El barbero revisará disponibilidad y te confirmará por WhatsApp.'
+      : 'Tu turno ha quedado asentado en el sistema.';
+  }
+
   ticketCodigo.textContent = reserva.codigo;
   ticketCliente.textContent = reserva.cliente;
   ticketServicio.textContent = reserva.servicioNombre;
@@ -418,12 +430,12 @@ function mostrarModalConfirmacion(reserva) {
 
   // Enlace a WhatsApp de la Barbería con datos pre-cargados
   const mensajeWhatsApp = encodeURIComponent(
-    `Hola! Acabo de reservar un turno en ${NEGOCIO_CONFIG.nombre}:\n` +
+    `Hola! Acabo de solicitar un turno en ${NEGOCIO_CONFIG.nombre}:\n` +
     `📌 Código: ${reserva.codigo}\n` +
     `👤 Cliente: ${reserva.cliente}\n` +
     `✂️ Servicio: ${reserva.servicioNombre}\n` +
     `📅 Fecha: ${reserva.fecha} a las ${reserva.hora} hs\n` +
-    `¡Nos vemos pronto!`
+    `Quedo atento a la confirmación. ¡Gracias!`
   );
   // WhatsApp de FrankBarber
   btnWhatsApp.href = `${NEGOCIO_CONFIG.whatsappUrl}?text=${mensajeWhatsApp}`;

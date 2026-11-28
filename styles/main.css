@@ -799,7 +799,7 @@ footer {
   border-radius: var(--radius-md);
   padding: 16px;
   display: grid;
-  grid-template-columns: 92px 1.4fr 1.2fr auto;
+  grid-template-columns: 118px 1.4fr 1.2fr auto;
   align-items: center;
   gap: 14px;
   transition: var(--transition);
@@ -830,6 +830,8 @@ footer {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+  white-space: nowrap;
 }
 
 .turno-hora {
@@ -1176,19 +1178,30 @@ footer {
 
 .filtro-pills {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
-  gap: 6px;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px;
+}
+
+.filtro-pills::-webkit-scrollbar {
+  display: none;
 }
 
 .filtro-pill {
   background: var(--bg-input);
   border: 1px solid var(--border-color);
   color: var(--text-muted);
-  padding: 5px 12px;
+  padding: 5px 10px;
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: 0.76rem;
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: var(--transition);
 }
@@ -1212,9 +1225,9 @@ footer {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 6px 12px;
   margin-bottom: 10px;
-  background: var(--bg-card);
+  background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
 }
@@ -1223,8 +1236,8 @@ footer {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.82rem;
-  color: var(--text-main);
+  font-size: 0.8rem;
+  color: var(--text-muted);
   cursor: pointer;
   user-select: none;
 }
@@ -1233,6 +1246,8 @@ footer {
 .turno-select-check {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
+  margin: 0;
   accent-color: var(--primary);
   cursor: pointer;
 }
@@ -1281,11 +1296,153 @@ footer {
 .turno-select-wrap {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .action-pendiente {
   color: var(--primary);
   border-color: rgba(197, 160, 89, 0.45);
   background: rgba(197, 160, 89, 0.08);
+}
+
+/* ==========================================================================
+ * SECCIÓN SOLICITUDES DE TURNO PENDIENTES
+ * ========================================================================== */
+.solicitudes-section {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 18px;
+}
+
+.solicitudes-header {
+  margin-bottom: 12px;
+}
+
+.solicitudes-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.solicitudes-title {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #fff;
+}
+
+.solicitudes-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: rgba(245, 158, 11, 0.16);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.solicitudes-badge.is-empty {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  border-color: var(--border-color);
+}
+
+.solicitudes-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.solicitudes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.solicitud-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid #f59e0b;
+  border-radius: var(--radius-sm);
+}
+
+.solicitud-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.solicitud-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.solicitud-cliente {
+  font-weight: 600;
+  font-size: 0.96rem;
+  color: #fff;
+}
+
+.solicitud-meta {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.solicitud-nota {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin: 2px 0 0;
+  font-style: italic;
+}
+
+.solicitud-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-solicitud-confirmar {
+  color: var(--success);
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.1);
+  font-weight: 600;
+}
+
+.btn-solicitud-confirmar:hover {
+  background: rgba(16, 185, 129, 0.18);
+}
+
+.btn-solicitud-rechazar {
+  color: var(--danger);
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.08);
+  font-weight: 600;
+}
+
+.btn-solicitud-rechazar:hover {
+  background: rgba(239, 68, 68, 0.16);
+}
+
+.solicitudes-vacio {
+  font-size: 0.83rem;
+  color: var(--text-muted);
+  padding: 8px 2px 2px;
 }

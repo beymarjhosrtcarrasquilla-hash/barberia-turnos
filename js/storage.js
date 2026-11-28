@@ -232,7 +232,7 @@ export function alternarDiaCerrado(fecha) {
 /**
  * Crea una nueva reserva evitando duplicados (concurrencia de turnos)
  */
-export function crearReserva(datos) {
+export function crearReserva(datos, estadoInicial = 'pendiente') {
   datos = validarReserva(datos); // sanitización + validación estricta
   // Validación estricta anti-duplicados
   if (estaHorarioOcupado(datos.fecha, datos.hora)) {
@@ -261,7 +261,7 @@ export function crearReserva(datos) {
     duracionMinutos: servicio.duracionMinutos,
     fecha: datos.fecha,
     hora: datos.hora,
-    estado: 'confirmado',
+    estado: ['pendiente', 'confirmado'].includes(estadoInicial) ? estadoInicial : 'pendiente',
     notas: datos.notas,
     creadoEn: new Date().toISOString()
   };
@@ -536,7 +536,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
         duracionMinutos: Number(s.duracionMinutos) || 30,
         fecha: res.fecha || reserva.fecha,
         hora: normalizarHora(res.hora || reserva.hora),
-        estado: 'confirmado',
+        estado: res.estado || 'pendiente',
         notas: reserva.notas || ''
       };
     },
@@ -906,7 +906,7 @@ export async function obtenerReservasBarberoAsync(fecha = null) {
 }
 
 export async function crearReservaManualBarberoAsync(datos) {
-  if (!esModoSupabase()) return crearReserva(datos);
+  if (!esModoSupabase()) return crearReserva(datos, 'confirmado');
   const validada = validarReserva(datos);
   return adaptador.crearReservaManual(validada);
 }

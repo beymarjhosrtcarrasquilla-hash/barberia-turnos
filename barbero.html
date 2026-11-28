@@ -155,15 +155,15 @@
         <input type="checkbox" id="chkSeleccionarVisibles">
         <span>Seleccionar visibles (<span id="bulkVisiblesCount">0</span>)</span>
       </label>
-      <div class="bulk-actions">
+      <div id="bulkActionsWrap" class="bulk-actions" style="display: none;">
         <span id="bulkSelectedCount" class="bulk-count">0 selec.</span>
         <button type="button" id="btnBulkCompletar" class="nav-btn bulk-btn bulk-btn-success" disabled>
-          ✓ Marcar completados
+          ✓ Completar
         </button>
         <button type="button" id="btnBulkPendiente" class="nav-btn bulk-btn bulk-btn-warn" disabled>
-          ↺ Pasar a no completados
+          ↺ No completado
         </button>
-        <button type="button" id="btnBulkLimpiar" class="nav-btn bulk-btn" style="display: none;">
+        <button type="button" id="btnBulkLimpiar" class="nav-btn bulk-btn" style="display: none;" title="Deseleccionar todos">
           Limpiar
         </button>
       </div>
@@ -180,12 +180,27 @@
       </button>
     </div>
 
-    <div id="turnosVacioMsg" style="display: none; text-align: center; padding: 36px 20px; background: var(--bg-card); border-radius: var(--radius-md); border: 1px dashed var(--border-color); margin-bottom: 32px;">
+    <div id="turnosVacioMsg" style="display: none; text-align: center; padding: 36px 20px; background: var(--bg-card); border-radius: var(--radius-md); border: 1px dashed var(--border-color); margin-bottom: 24px;">
       <h3 style="font-size: 1.05rem;">Sin turnos para esta fecha</h3>
       <p style="color: var(--text-muted); font-size: 0.85rem; margin-top: 6px;">
-        Las reservas de tus clientes aparecerán aquí.
+        Las citas confirmadas aparecerán aquí.
       </p>
     </div>
+
+    <!-- Solicitudes de Turno Pendientes (debajo de la agenda) -->
+    <section class="solicitudes-section" id="solicitudesSection">
+      <div class="solicitudes-header">
+        <div class="solicitudes-title-wrap">
+          <h3 class="solicitudes-title">Solicitudes de Turno</h3>
+          <span id="solicitudesBadge" class="solicitudes-badge">0</span>
+        </div>
+        <p class="solicitudes-subtitle">Revisa disponibilidad antes de confirmar o rechazar cada solicitud.</p>
+      </div>
+      <div id="solicitudesList" class="solicitudes-list"></div>
+      <div id="solicitudesVacioMsg" class="solicitudes-vacio">
+        No hay solicitudes pendientes por revisar.
+      </div>
+    </section>
 
     <!-- Bloqueo rápido de horarios -->
     <section class="booking-panel bloqueo-compacto" id="seccionBloqueo">

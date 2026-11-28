@@ -70,10 +70,17 @@ const filtroPills = document.querySelectorAll('.filtro-pill');
 const turnosBulkBar = document.getElementById('turnosBulkBar');
 const chkSeleccionarVisibles = document.getElementById('chkSeleccionarVisibles');
 const bulkVisiblesCount = document.getElementById('bulkVisiblesCount');
+const bulkActionsWrap = document.getElementById('bulkActionsWrap');
 const bulkSelectedCount = document.getElementById('bulkSelectedCount');
 const btnBulkCompletar = document.getElementById('btnBulkCompletar');
 const btnBulkPendiente = document.getElementById('btnBulkPendiente');
 const btnBulkLimpiar = document.getElementById('btnBulkLimpiar');
+
+// Solicitudes pendientes
+const solicitudesSection = document.getElementById('solicitudesSection');
+const solicitudesBadge = document.getElementById('solicitudesBadge');
+const solicitudesList = document.getElementById('solicitudesList');
+const solicitudesVacioMsg = document.getElementById('solicitudesVacioMsg');
 
 // Métricas
 const metTotalTurnos = document.getElementById('metTotalTurnos');
@@ -331,6 +338,7 @@ function actualizarBarraSeleccion() {
   const seleccionadas = turnosVisiblesActuales.filter(t => estadoPanel.seleccionados.has(String(t.id)));
   const nSel = seleccionadas.length;
 
+  if (bulkActionsWrap) bulkActionsWrap.style.display = nSel > 0 ? 'flex' : 'none';
   if (bulkSelectedCount) bulkSelectedCount.textContent = `${nSel} selec.`;
   if (chkSeleccionarVisibles) {
     chkSeleccionarVisibles.checked = nSel > 0 && nSel === totalVisibles;
@@ -538,14 +546,20 @@ async function cargarTurnos() {
   let disp = { diaCerrado: false, horasBloqueadas: [] };
   try {
     [todas, disp] = await Promise.all([
-      obtenerReservasBarberoAsync(estadoPanel.fechaActual),
+      obtenerReservasBarberoAsync(null),
       cargarDisponibilidadFecha(estadoPanel.fechaActual)
     ]);
   } catch (err) {
     mostrarToast(err.message, 'error');
   }
-  const reservasDia = todas.filter(r => r.fecha === estadoPanel.fechaActual);
-  renderizarBloqueos(reservasDia, disp);
+  const todasDelDia = todas.filter(r => r.fecha === estadoPanel.fechaActual);
+  const reservasDia = todasDelDia.filter(r => r.estado !== 'pendiente');
+  const solicitudesPendientes = todas
+    .filter(r => r.estado === 'pendiente')
+    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+
+  renderizarBloqueos(todasDelDia, disp);
+  renderizarSolicitudesPendientes(solicitudesPendientes);
 
   // Calcular métricas del día (independiente de los filtros)
   actualizarMetricas(reservasDia);
@@ -590,6 +604,99 @@ function normalizarTelefonoWhatsApp(telefono) {
   if (!digits) return '';
   if (digits.length === 10 && digits.startsWith('3')) return `57${digits}`;
   return digits;
+}
+
+/**
+ * Renderiza la sección de solicitudes pendientes debajo de la agenda
+ */
+function renderizarSolicitudesPendientes(solicitudes) {
+  if (!solicitudesSection || !solicitudesList) return;
+
+  const total = solicitudes.length;
+  if (solicitudesBadge) {
+    solicitudesBadge.textContent = String(total);
+    solicitudesBadge.classList.toggle('is-empty', total === 0);
+  }
+
+  solicitudesList.innerHTML = '';
+  if (total === 0) {
+    if (solicitudesVacioMsg) solicitudesVacioMsg.style.display = 'block';
+    return;
+  }
+  if (solicitudesVacioMsg) solicitudesVacioMsg.style.display = 'none';
+
+  solicitudes.forEach(s => {
+    const card = document.createElement('div');
+    card.className = 'solicitud-card';
+    const telWa = normalizarTelefonoWhatsApp(s.telefono);
+    const msgConfirm = `¡Hola ${s.cliente}! Tu cita en FrankBarber para ${s.fecha} a las ${s.hora} quedó confirmada. ¡Ya te esperamos!`;
+    const waConfirmUrl = telWa ? `https://wa.me/${telWa}?text=${encodeURIComponent(msgConfirm)}` : '';
+
+    card.innerHTML = `
+      <div class="solicitud-info">
+        <div class="solicitud-top">
+          <span class="solicitud-cliente">${esc(s.cliente)}</span>
+          <span class="tag-badge pendiente">pendiente</span>
+        </div>
+        <div class="solicitud-meta">
+          <span>📅 ${esc(s.fecha)} · ${esc(s.hora)}</span> ·
+          <span>✂️ ${esc(s.servicioNombre)} (${esc(formatearCOP(s.precio))})</span> ·
+          <span>📞 ${esc(s.telefono)}</span>
+        </div>
+        ${s.notas ? `<p class="solicitud-nota">${esc(s.notas)}</p>` : ''}
+      </div>
+
+      <div class="solicitud-actions">
+        <button type="button" class="nav-btn action-btn btn-solicitud-confirmar" data-sol-action="confirmar">
+          ✓ Confirmar
+        </button>
+        ${waConfirmUrl ? `
+          <a href="${esc(waConfirmUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-whatsapp" title="Enviar mensaje de confirmación por WhatsApp">
+            💬 WhatsApp
+          </a>
+        ` : ''}
+        <button type="button" class="nav-btn action-btn btn-solicitud-rechazar" data-sol-action="rechazar">
+          ✕ Rechazar
+        </button>
+      </div>
+    `;
+
+    const btnConfirmar = card.querySelector('[data-sol-action="confirmar"]');
+    if (btnConfirmar) {
+      btnConfirmar.addEventListener('click', async () => {
+        btnConfirmar.disabled = true;
+        try {
+          await actualizarEstadoReservaAsync(s.id, 'confirmado');
+          mostrarToast(`Cita de ${s.cliente} confirmada y movida a la agenda.`, 'success');
+          if (waConfirmUrl) {
+            window.open(waConfirmUrl, '_blank', 'noopener,noreferrer');
+          }
+          await cargarTurnos();
+        } catch (err) {
+          btnConfirmar.disabled = false;
+          mostrarToast(err.message, 'error');
+        }
+      });
+    }
+
+    const btnRechazar = card.querySelector('[data-sol-action="rechazar"]');
+    if (btnRechazar) {
+      btnRechazar.addEventListener('click', async () => {
+        if (!confirm(`¿Rechazar la solicitud de ${s.cliente} (${s.fecha} ${s.hora}) y liberar el horario?`)) return;
+        btnRechazar.disabled = true;
+        try {
+          await actualizarEstadoReservaAsync(s.id, 'cancelado');
+          mostrarToast(`Solicitud de ${s.cliente} rechazada. Horario liberado.`, 'info');
+          await cargarTurnos();
+        } catch (err) {
+          btnRechazar.disabled = false;
+          mostrarToast(err.message, 'error');
+        }
+      });
+    }
+
+    solicitudesList.appendChild(card);
+  });
 }
 
 /**
