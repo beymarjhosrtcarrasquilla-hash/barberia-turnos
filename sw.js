@@ -1,4 +1,4 @@
-const CACHE_NAME = 'frankbarber-cache-v12';
+const CACHE_NAME = 'frankbarber-cache-v13';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -9,7 +9,8 @@ const ASSETS_TO_CACHE = [
   './js/storage.js',
   './js/app.js',
   './js/barbero.js',
-  './manifest.json'
+  './manifest.json',
+  './manifest-barbero.json'
 ];
 
 self.addEventListener('install', (event) => {
