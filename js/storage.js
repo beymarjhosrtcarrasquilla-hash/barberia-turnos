@@ -63,13 +63,47 @@ export function formatearCOP(valor) {
   return (n < 0 ? '-$' : '$') + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-// Horarios de atención configurados (Lunes a Sábado de 09:00 a 19:30)
+// Horarios de atención configurados (Lunes a Sábado de 09:00 a 19:30, con margen flexible hasta 20:00)
 export const HORARIOS_CONFIG = {
   apertura: '09:00',
   cierre: '19:30',
+  cierreFlexible: '20:00',
   intervaloMinutos: 30,
+  duracionesFlexibles: [20, 30, 45, 60],
   diasLaborables: [1, 2, 3, 4, 5, 6] // 0 = Domingo (cerrado)
 };
+
+function horaAMinutos(hora) {
+  if (!RE_HORA.test(String(hora || ''))) return -1;
+  const [hh, mm] = String(hora).split(':').map(Number);
+  return hh * 60 + mm;
+}
+
+export function esHoraEnHorarioAtencion(hora) {
+  const min = horaAMinutos(hora);
+  if (min < 0) return false;
+  const minApertura = horaAMinutos(HORARIOS_CONFIG.apertura);
+  const minCierre = horaAMinutos(HORARIOS_CONFIG.cierreFlexible || HORARIOS_CONFIG.cierre);
+  return min >= minApertura && min <= minCierre;
+}
+
+export function extraerDuracionDeNotas(notas, fallback = 30) {
+  const match = String(notas || '').match(/\[Duración:\s*(\d{2,3})\s*min\]/i);
+  if (!match) return fallback;
+  const n = Number(match[1]);
+  return Number.isFinite(n) && n >= 10 && n <= 180 ? n : fallback;
+}
+
+export function aplicarDuracionEnNotas(notas, duracionMinutos) {
+  const limpia = String(notas || '')
+    .replace(/\[Duración:\s*\d{2,3}\s*min\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const dur = Number(duracionMinutos);
+  if (!Number.isFinite(dur) || dur < 10 || dur > 180) return limpia;
+  const etiqueta = `[Duración: ${Math.round(dur)} min]`;
+  return limpia ? `${etiqueta} ${limpia}`.slice(0, 300) : etiqueta;
+}
 
 // Helper: Formato de fecha YYYY-MM-DD local
 export function formatearFechaISO(fecha = new Date()) {
@@ -79,8 +113,9 @@ export function formatearFechaISO(fecha = new Date()) {
   return `${anio}-${mes}-${dia}`;
 }
 
-// Genera franjas horarias disponibles según el horario de atención
-export function generarSlotsDisponibles() {
+// Genera franjas horarias sugeridas según el horario de atención
+export function generarSlotsDisponibles(intervaloMinutos = HORARIOS_CONFIG.intervaloMinutos) {
+  const paso = Math.max(10, Math.min(60, Number(intervaloMinutos) || 30));
   const slots = [];
   const [horaInicio, minInicio] = HORARIOS_CONFIG.apertura.split(':').map(Number);
   const [horaFin, minFin] = HORARIOS_CONFIG.cierre.split(':').map(Number);
@@ -92,7 +127,7 @@ export function generarSlotsDisponibles() {
     const hh = String(Math.floor(current / 60)).padStart(2, '0');
     const mm = String(current % 60).padStart(2, '0');
     slots.push(`${hh}:${mm}`);
-    current += HORARIOS_CONFIG.intervaloMinutos;
+    current += paso;
   }
   return slots;
 }
@@ -233,7 +268,8 @@ export function alternarDiaCerrado(fecha) {
  * Crea una nueva reserva evitando duplicados (concurrencia de turnos)
  */
 export function crearReserva(datos, estadoInicial = 'pendiente') {
-  datos = validarReserva(datos); // sanitización + validación estricta
+  const estadoFinal = ['pendiente', 'confirmado'].includes(estadoInicial) ? estadoInicial : 'pendiente';
+  datos = validarReserva(datos, { modoBarbero: estadoFinal === 'confirmado' }); // sanitización + validación
   // Validación estricta anti-duplicados
   if (estaHorarioOcupado(datos.fecha, datos.hora)) {
     throw new Error(`El horario de las ${datos.hora} para el día ${datos.fecha} ya ha sido reservado. Por favor selecciona otro turno.`);
@@ -258,10 +294,10 @@ export function crearReserva(datos, estadoInicial = 'pendiente') {
     servicioId: servicio.id,
     servicioNombre: servicio.nombre,
     precio: servicio.precio,
-    duracionMinutos: servicio.duracionMinutos,
+    duracionMinutos: datos.duracionMinutos || servicio.duracionMinutos,
     fecha: datos.fecha,
     hora: datos.hora,
-    estado: ['pendiente', 'confirmado'].includes(estadoInicial) ? estadoInicial : 'pendiente',
+    estado: estadoFinal,
     notas: datos.notas,
     creadoEn: new Date().toISOString()
   };
@@ -274,17 +310,51 @@ export function crearReserva(datos, estadoInicial = 'pendiente') {
 }
 
 /**
+ * Actualiza campos de una reserva local (estado, hora, fecha, notas, duracionMinutos)
+ */
+export function actualizarReserva(id, cambios = {}) {
+  const reservas = obtenerReservas();
+  const index = reservas.findIndex(r => r.id === id);
+  if (index === -1) return null;
+
+  const actual = reservas[index];
+  const nuevaFecha = cambios.fecha !== undefined ? String(cambios.fecha) : actual.fecha;
+  const nuevaHora = cambios.hora !== undefined ? String(cambios.hora).slice(0, 5) : actual.hora;
+  const nuevoEstado = cambios.estado !== undefined ? cambios.estado : actual.estado;
+
+  if (cambios.fecha !== undefined && !RE_FECHA.test(nuevaFecha)) {
+    throw new Error('Fecha inválida.');
+  }
+  if (cambios.hora !== undefined && !RE_HORA.test(nuevaHora)) {
+    throw new Error('Hora inválida.');
+  }
+  if (nuevoEstado !== 'cancelado' && estaHorarioOcupado(nuevaFecha, nuevaHora, id)) {
+    throw new Error(`El horario de las ${nuevaHora} para el ${nuevaFecha} ya está ocupado.`);
+  }
+
+  const dur = cambios.duracionMinutos !== undefined ? Number(cambios.duracionMinutos) : actual.duracionMinutos;
+  let notasFinal = cambios.notas !== undefined ? sanitizarTexto(cambios.notas, 300) : actual.notas;
+  if (cambios.duracionMinutos !== undefined && Number.isFinite(dur) && dur >= 10 && dur <= 180) {
+    notasFinal = aplicarDuracionEnNotas(notasFinal, dur);
+  }
+
+  reservas[index] = {
+    ...actual,
+    fecha: nuevaFecha,
+    hora: nuevaHora,
+    estado: nuevoEstado,
+    duracionMinutos: Number.isFinite(dur) && dur >= 10 && dur <= 180 ? Math.round(dur) : actual.duracionMinutos,
+    notas: notasFinal
+  };
+  guardarReservas(reservas);
+  return reservas[index];
+}
+
+/**
  * Actualiza el estado de una reserva (confirmado, completado, cancelado)
  */
 export function actualizarEstadoReserva(id, nuevoEstado) {
-  const reservas = obtenerReservas();
-  const index = reservas.findIndex(r => r.id === id);
-  if (index !== -1) {
-    reservas[index].estado = nuevoEstado;
-    guardarReservas(reservas);
-    return reservas[index];
-  }
-  return null;
+  return actualizarReserva(id, { estado: nuevoEstado });
 }
 
 /**
@@ -389,6 +459,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
 
   const enriquecerReserva = (row) => {
     const s = SERVICIOS.find((x) => x.id === row.servicio_id) || {};
+    const duracionBase = Number(s.duracionMinutos) || 30;
     return {
       id: row.id,
       codigo: row.codigo,
@@ -398,7 +469,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       servicioId: row.servicio_id,
       servicioNombre: s.nombre || row.servicio_id,
       precio: Number(s.precio) || 0,
-      duracionMinutos: Number(s.duracionMinutos) || 30,
+      duracionMinutos: extraerDuracionDeNotas(row.notas, duracionBase),
       fecha: row.fecha,
       hora: normalizarHora(row.hora),
       estado: row.estado,
@@ -637,16 +708,25 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       return Array.isArray(rows) && rows[0] ? enriquecerReserva(rows[0]) : null;
     },
 
-    async actualizarEstadoReserva(id, nuevoEstado) {
+    async actualizarReserva(id, cambios = {}) {
       const token = await asegurarTokenBarbero();
+      const payload = {};
+      if (cambios.estado !== undefined) payload.estado = cambios.estado;
+      if (cambios.fecha !== undefined) payload.fecha = cambios.fecha;
+      if (cambios.hora !== undefined) payload.hora = cambios.hora;
+      if (cambios.notas !== undefined) payload.notas = cambios.notas || null;
       const r = await fetch(`${baseUrl}/rest/v1/reservas?id=eq.${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: buildHeaders(token, { Prefer: 'return=representation' }),
-        body: JSON.stringify({ estado: nuevoEstado })
+        body: JSON.stringify(payload)
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo actualizar el turno.'));
       const rows = await r.json();
       return Array.isArray(rows) && rows[0] ? enriquecerReserva(rows[0]) : null;
+    },
+
+    async actualizarEstadoReserva(id, nuevoEstado) {
+      return this.actualizarReserva(id, { estado: nuevoEstado });
     },
 
     async alternarBloqueoHora(fecha, hora, bloquear) {
@@ -744,8 +824,8 @@ export async function cargarDisponibilidadFecha(fecha) {
 }
 
 export async function crearReservaAsync(datos) {
-  if (!esModoSupabase()) return crearReserva(datos);
-  const validada = validarReserva(datos);
+  if (!esModoSupabase()) return crearReserva(datos, 'pendiente');
+  const validada = validarReserva(datos, { modoBarbero: false });
   return adaptador.crearReserva(validada);
 }
 
@@ -907,13 +987,25 @@ export async function obtenerReservasBarberoAsync(fecha = null) {
 
 export async function crearReservaManualBarberoAsync(datos) {
   if (!esModoSupabase()) return crearReserva(datos, 'confirmado');
-  const validada = validarReserva(datos);
+  const validada = validarReserva(datos, { modoBarbero: true });
   return adaptador.crearReservaManual(validada);
 }
 
+export async function actualizarReservaAsync(id, cambios = {}) {
+  if (!esModoSupabase()) return actualizarReserva(id, cambios);
+  const payload = { ...cambios };
+  if (payload.duracionMinutos !== undefined) {
+    const dur = Number(payload.duracionMinutos);
+    if (Number.isFinite(dur) && dur >= 10 && dur <= 180) {
+      payload.notas = aplicarDuracionEnNotas(payload.notas ?? '', dur);
+    }
+    delete payload.duracionMinutos;
+  }
+  return adaptador.actualizarReserva(id, payload);
+}
+
 export async function actualizarEstadoReservaAsync(id, nuevoEstado) {
-  if (!esModoSupabase()) return actualizarEstadoReserva(id, nuevoEstado);
-  return adaptador.actualizarEstadoReserva(id, nuevoEstado);
+  return actualizarReservaAsync(id, { estado: nuevoEstado });
 }
 
 export async function alternarBloqueoHoraAsync(fecha, hora, actualmenteBloqueada) {
@@ -970,7 +1062,7 @@ export function normalizarTelefonoCO(valor) {
   return RE_CEL_CO.test(d) ? '+57' + d : null;
 }
 
-export function validarReserva(datos) {
+export function validarReserva(datos, { modoBarbero = false } = {}) {
   if (!datos || typeof datos !== 'object') throw new Error('Datos de reserva inválidos.');
 
   const cliente = sanitizarTexto(datos.cliente, 60);
@@ -990,21 +1082,35 @@ export function validarReserva(datos) {
   if (!servicio) throw new Error('Servicio inválido.');
 
   const fecha = String(datos.fecha ?? '');
-  const hora = String(datos.hora ?? '');
+  const hora = String(datos.hora ?? '').slice(0, 5);
   if (!RE_FECHA.test(fecha) || !RE_HORA.test(hora)) throw new Error('Fecha u hora con formato inválido.');
   const d = new Date(fecha + 'T00:00:00');
   if (Number.isNaN(d.getTime()) || formatearFechaISO(d) !== fecha) throw new Error('Fecha inexistente.');
-  if (!HORARIOS_CONFIG.diasLaborables.includes(d.getDay())) throw new Error('La barbería está cerrada ese día.');
-  if (estaDiaCerrado(fecha)) throw new Error('La barbería no atiende en la fecha seleccionada (día cerrado).');
-  if (!generarSlotsDisponibles().includes(hora)) throw new Error('Horario fuera del horario de atención.');
+  if (!modoBarbero && !HORARIOS_CONFIG.diasLaborables.includes(d.getDay())) {
+    throw new Error('La barbería está cerrada ese día.');
+  }
+  if (!modoBarbero && estaDiaCerrado(fecha)) {
+    throw new Error('La barbería no atiende en la fecha seleccionada (día cerrado).');
+  }
+  if (!modoBarbero && !esHoraEnHorarioAtencion(hora)) {
+    throw new Error(`Horario fuera del horario de atención (${HORARIOS_CONFIG.apertura} a ${HORARIOS_CONFIG.cierreFlexible}).`);
+  }
   const hoyISO = formatearFechaISO(new Date());
   const max = new Date();
   max.setDate(max.getDate() + 60);
   if (fecha < hoyISO || fecha > formatearFechaISO(max)) throw new Error('Fecha fuera del rango permitido.');
 
-  const notas = sanitizarTexto(datos.notas, 300);
+  const durRaw = Number(datos.duracionMinutos);
+  const duracionMinutos = Number.isFinite(durRaw) && durRaw >= 10 && durRaw <= 180
+    ? Math.round(durRaw)
+    : servicio.duracionMinutos;
 
-  return { cliente, telefono, email, servicioId: servicio.id, fecha, hora, notas };
+  let notas = sanitizarTexto(datos.notas, 300);
+  if (datos.duracionMinutos !== undefined && duracionMinutos !== servicio.duracionMinutos) {
+    notas = aplicarDuracionEnNotas(notas, duracionMinutos);
+  }
+
+  return { cliente, telefono, email, servicioId: servicio.id, fecha, hora, duracionMinutos, notas };
 }
 
 /* ==========================================================================

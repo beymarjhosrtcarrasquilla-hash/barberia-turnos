@@ -5,6 +5,7 @@ import {
   cargarDisponibilidadFecha,
   obtenerReservasBarberoAsync,
   crearReservaManualBarberoAsync,
+  actualizarReservaAsync,
   actualizarEstadoReservaAsync,
   alternarBloqueoHoraAsync,
   alternarDiaCerradoAsync,
@@ -79,6 +80,7 @@ const solicitudesSection = document.getElementById('solicitudesSection');
 const solicitudesBadge = document.getElementById('solicitudesBadge');
 const solicitudesList = document.getElementById('solicitudesList');
 const solicitudesVacioMsg = document.getElementById('solicitudesVacioMsg');
+const solicitudConfirmadaBanner = document.getElementById('solicitudConfirmadaBanner');
 
 // Métricas
 const metTotalTurnos = document.getElementById('metTotalTurnos');
@@ -592,6 +594,58 @@ function normalizarTelefonoWhatsApp(telefono) {
   return digits;
 }
 
+function formatearEtiquetaFechaSolicitud(fechaISO) {
+  const hoy = new Date();
+  const hoyISO = formatearFechaISO(hoy);
+  const manana = new Date(hoy);
+  manana.setDate(manana.getDate() + 1);
+  const mananaISO = formatearFechaISO(manana);
+  if (fechaISO === hoyISO) return `Hoy (${fechaISO})`;
+  if (fechaISO === mananaISO) return `Mañana (${fechaISO})`;
+  return fechaISO;
+}
+
+function construirUrlsWhatsAppSolicitud(cliente, telefono, fecha, hora) {
+  const telWa = normalizarTelefonoWhatsApp(telefono);
+  if (!telWa) return { waConsultarUrl: '', waConfirmarUrl: '' };
+  const msgConsultar = `¡Hola ${cliente}! Vi tu solicitud para FrankBarber (${fecha}). ¿Te parece bien a las ${hora}? Avísame para dejarte el espacio listo.`;
+  const msgConfirmar = `¡Hola ${cliente}! Tu cita en FrankBarber para ${fecha} a las ${hora} ha sido confirmada. ¡Ya te esperamos!`;
+  return {
+    waConsultarUrl: `https://wa.me/${telWa}?text=${encodeURIComponent(msgConsultar)}`,
+    waConfirmarUrl: `https://wa.me/${telWa}?text=${encodeURIComponent(msgConfirmar)}`
+  };
+}
+
+function mostrarBannerConfirmacionSolicitud({ cliente, telefono, fecha, hora }) {
+  if (!solicitudConfirmadaBanner) return;
+  const { waConsultarUrl, waConfirmarUrl } = construirUrlsWhatsAppSolicitud(cliente, telefono, fecha, hora);
+  solicitudConfirmadaBanner.innerHTML = `
+    <div class="solicitud-confirmada-texto">
+      ✅ Cita de <strong>${esc(cliente)}</strong> confirmada para <strong>${esc(formatearEtiquetaFechaSolicitud(fecha))}</strong> a las <strong>${esc(hora)}</strong>.
+    </div>
+    <div class="solicitud-confirmada-acciones">
+      ${waConsultarUrl ? `
+        <a href="${esc(waConsultarUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-whatsapp-alt">
+          💬 ¿Te parece bien?
+        </a>
+      ` : ''}
+      ${waConfirmarUrl ? `
+        <a href="${esc(waConfirmarUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-whatsapp">
+          💬 Enviar confirmación
+        </a>
+      ` : ''}
+      <button type="button" class="nav-btn action-btn" data-cerrar-banner="1" title="Cerrar aviso">✕</button>
+    </div>
+  `;
+  solicitudConfirmadaBanner.style.display = 'flex';
+  const btnCerrar = solicitudConfirmadaBanner.querySelector('[data-cerrar-banner="1"]');
+  if (btnCerrar) {
+    btnCerrar.addEventListener('click', () => {
+      solicitudConfirmadaBanner.style.display = 'none';
+    });
+  }
+}
+
 /**
  * Renderiza la sección de solicitudes pendientes debajo de la agenda
  */
@@ -614,32 +668,50 @@ function renderizarSolicitudesPendientes(solicitudes) {
   solicitudes.forEach(s => {
     const card = document.createElement('div');
     card.className = 'solicitud-card';
-    const telWa = normalizarTelefonoWhatsApp(s.telefono);
-    const msgConfirm = `¡Hola ${s.cliente}! Tu cita en FrankBarber para ${s.fecha} a las ${s.hora} quedó confirmada. ¡Ya te esperamos!`;
-    const waConfirmUrl = telWa ? `https://wa.me/${telWa}?text=${encodeURIComponent(msgConfirm)}` : '';
+    const { waConsultarUrl, waConfirmarUrl } = construirUrlsWhatsAppSolicitud(s.cliente, s.telefono, s.fecha, s.hora);
+    const fechaLabel = formatearEtiquetaFechaSolicitud(s.fecha);
 
     card.innerHTML = `
       <div class="solicitud-info">
         <div class="solicitud-top">
           <span class="solicitud-cliente">${esc(s.cliente)}</span>
           <span class="tag-badge pendiente">pendiente</span>
+          <span class="solicitud-fecha-badge">📅 ${esc(fechaLabel)} · ⏰ ${esc(s.hora)}</span>
         </div>
         <div class="solicitud-meta">
-          <span>📅 ${esc(s.fecha)} · ${esc(s.hora)}</span> ·
-          <span>✂️ ${esc(s.servicioNombre)} (${esc(formatearCOP(s.precio))})</span> ·
+          <span>✂️ ${esc(s.servicioNombre)} (${esc(formatearCOP(s.precio))} · ${esc(s.duracionMinutos || 30)} min)</span> ·
           <span>📞 ${esc(s.telefono)}</span>
         </div>
         ${s.notas ? `<p class="solicitud-nota">${esc(s.notas)}</p>` : ''}
+        <div class="solicitud-edit-row">
+          <label class="solicitud-edit-label">
+            <span>Hora:</span>
+            <input type="time" class="form-input solicitud-edit-input" data-sol-field="hora" value="${esc(s.hora)}" step="60" required>
+          </label>
+          <label class="solicitud-edit-label">
+            <span>Fecha:</span>
+            <input type="date" class="form-input solicitud-edit-input" data-sol-field="fecha" value="${esc(s.fecha)}" required>
+          </label>
+          <label class="solicitud-edit-label">
+            <span>Min:</span>
+            <input type="number" class="form-input solicitud-edit-input solicitud-duracion-input" data-sol-field="duracion" min="10" max="180" step="5" value="${esc(s.duracionMinutos || 30)}">
+          </label>
+        </div>
       </div>
 
       <div class="solicitud-actions">
         <button type="button" class="nav-btn action-btn btn-solicitud-confirmar" data-sol-action="confirmar">
           ✓ Confirmar
         </button>
-        ${waConfirmUrl ? `
-          <a href="${esc(waConfirmUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-whatsapp" title="Enviar mensaje de confirmación por WhatsApp">
-            💬 WhatsApp
+        ${waConsultarUrl ? `
+          <a href="${esc(waConsultarUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-whatsapp-alt" data-sol-wa="consultar" title="Preguntar por WhatsApp si le parece bien el horario">
+            💬 ¿Te parece bien?
           </a>
+        ` : ''}
+        ${waConfirmarUrl ? `
+          <button type="button" class="nav-btn action-btn action-whatsapp" data-sol-action="confirmar-wa" title="Confirmar cita y enviar mensaje directo de confirmación por WhatsApp">
+            💬 Confirmar directo
+          </button>
         ` : ''}
         <button type="button" class="nav-btn action-btn btn-solicitud-rechazar" data-sol-action="rechazar">
           ✕ Rechazar
@@ -647,22 +719,69 @@ function renderizarSolicitudesPendientes(solicitudes) {
       </div>
     `;
 
+    const horaInput = card.querySelector('[data-sol-field="hora"]');
+    const fechaInput = card.querySelector('[data-sol-field="fecha"]');
+    const duracionInput = card.querySelector('[data-sol-field="duracion"]');
+    const linkConsultar = card.querySelector('[data-sol-wa="consultar"]');
+
+    const leerCamposEditados = () => {
+      const hora = String(horaInput?.value || s.hora).slice(0, 5);
+      const fecha = String(fechaInput?.value || s.fecha);
+      const duracionMinutos = Number(duracionInput?.value) || s.duracionMinutos || 30;
+      return { hora, fecha, duracionMinutos };
+    };
+
+    const sincronizarLinksWhatsApp = () => {
+      const { hora, fecha } = leerCamposEditados();
+      const urls = construirUrlsWhatsAppSolicitud(s.cliente, s.telefono, fecha, hora);
+      if (linkConsultar && urls.waConsultarUrl) {
+        linkConsultar.href = urls.waConsultarUrl;
+      }
+    };
+
+    if (horaInput) horaInput.addEventListener('input', sincronizarLinksWhatsApp);
+    if (fechaInput) fechaInput.addEventListener('change', sincronizarLinksWhatsApp);
+
+    const confirmarSolicitud = async ({ abrirWhatsAppDirecto = false } = {}) => {
+      const { hora, fecha, duracionMinutos } = leerCamposEditados();
+      if (!/^\d{2}:\d{2}$/.test(hora) || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+        mostrarToast('Ingresa una fecha y hora válidas antes de confirmar.', 'error');
+        return;
+      }
+      const btnConfirmar = card.querySelector('[data-sol-action="confirmar"]');
+      const btnConfirmarWa = card.querySelector('[data-sol-action="confirmar-wa"]');
+      if (btnConfirmar) btnConfirmar.disabled = true;
+      if (btnConfirmarWa) btnConfirmarWa.disabled = true;
+      try {
+        await actualizarReservaAsync(s.id, {
+          estado: 'confirmado',
+          fecha,
+          hora,
+          duracionMinutos,
+          notas: s.notas
+        });
+        mostrarToast(`Cita de ${s.cliente} confirmada para ${fecha} a las ${hora}.`, 'success');
+        mostrarBannerConfirmacionSolicitud({ cliente: s.cliente, telefono: s.telefono, fecha, hora });
+        if (abrirWhatsAppDirecto) {
+          const { waConfirmarUrl: urlFinal } = construirUrlsWhatsAppSolicitud(s.cliente, s.telefono, fecha, hora);
+          if (urlFinal) window.open(urlFinal, '_blank', 'noopener,noreferrer');
+        }
+        await cargarTurnos();
+      } catch (err) {
+        if (btnConfirmar) btnConfirmar.disabled = false;
+        if (btnConfirmarWa) btnConfirmarWa.disabled = false;
+        mostrarToast(err.message, 'error');
+      }
+    };
+
     const btnConfirmar = card.querySelector('[data-sol-action="confirmar"]');
     if (btnConfirmar) {
-      btnConfirmar.addEventListener('click', async () => {
-        btnConfirmar.disabled = true;
-        try {
-          await actualizarEstadoReservaAsync(s.id, 'confirmado');
-          mostrarToast(`Cita de ${s.cliente} confirmada y movida a la agenda.`, 'success');
-          if (waConfirmUrl) {
-            window.open(waConfirmUrl, '_blank', 'noopener,noreferrer');
-          }
-          await cargarTurnos();
-        } catch (err) {
-          btnConfirmar.disabled = false;
-          mostrarToast(err.message, 'error');
-        }
-      });
+      btnConfirmar.addEventListener('click', () => confirmarSolicitud({ abrirWhatsAppDirecto: false }));
+    }
+
+    const btnConfirmarWa = card.querySelector('[data-sol-action="confirmar-wa"]');
+    if (btnConfirmarWa) {
+      btnConfirmarWa.addEventListener('click', () => confirmarSolicitud({ abrirWhatsAppDirecto: true }));
     }
 
     const btnRechazar = card.querySelector('[data-sol-action="rechazar"]');

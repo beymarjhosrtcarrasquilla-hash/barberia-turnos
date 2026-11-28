@@ -17,7 +17,7 @@ begin
   if extract(isodow from p_fecha) = 7 then
     raise exception 'barberia cerrada los domingos';
   end if;
-  if p_hora < time '09:00' or p_hora > time '19:30' or extract(minute from p_hora)::int % 30 <> 0 then
+  if p_hora < time '09:00' or p_hora > time '20:00' then
     raise exception 'horario invalido';
   end if;
   if not exists (select 1 from public.servicios where id = p_servicio_id and activo) then

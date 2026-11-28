@@ -1446,3 +1446,109 @@ footer {
   color: var(--text-muted);
   padding: 8px 2px 2px;
 }
+
+/* Horario y duración flexible en cliente */
+.flexible-time-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-color);
+}
+
+.flexible-time-row .form-group {
+  margin-bottom: 0;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: var(--text-dim);
+}
+
+@media (max-width: 560px) {
+  .flexible-time-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Edición de hora/fecha y doble botón WhatsApp en Solicitudes de Turno */
+.solicitud-fecha-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--accent-gold, #d4af37);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.solicitud-edit-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.solicitud-edit-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.solicitud-edit-input {
+  width: auto;
+  min-width: 105px;
+  padding: 5px 8px;
+  font-size: 0.84rem;
+}
+
+.solicitud-duracion-input {
+  min-width: 68px;
+  max-width: 78px;
+}
+
+.action-whatsapp-alt {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.1);
+  font-weight: 600;
+}
+
+.action-whatsapp-alt:hover {
+  background: rgba(56, 189, 248, 0.18);
+}
+
+.solicitud-confirmada-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+}
+
+.solicitud-confirmada-texto {
+  font-size: 0.88rem;
+  color: #e5e7eb;
+}
+
+.solicitud-confirmada-acciones {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}

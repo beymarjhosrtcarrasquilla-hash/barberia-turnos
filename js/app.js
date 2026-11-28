@@ -2,6 +2,7 @@ import {
   NEGOCIO_CONFIG,
   SERVICIOS,
   generarSlotsDisponibles,
+  esHoraEnHorarioAtencion,
   cargarDisponibilidadFecha,
   crearReservaAsync,
   consultarReservaClienteAsync,
@@ -17,7 +18,8 @@ import {
 const estadoReserva = {
   servicioSeleccionado: null,
   fechaSeleccionada: null,
-  horaSeleccionada: null
+  horaSeleccionada: null,
+  duracionSeleccionada: 30
 };
 
 // Elementos DOM
@@ -25,6 +27,8 @@ const serviciosContainer = document.getElementById('serviciosGrid');
 const fechaInput = document.getElementById('fechaInput');
 const slotsContainer = document.getElementById('slotsContainer');
 const slotsVacioMsg = document.getElementById('slotsVacio');
+const horaFlexibleInput = document.getElementById('horaFlexibleInput');
+const duracionSelect = document.getElementById('duracionSelect');
 const bookingForm = document.getElementById('bookingForm');
 const btnSubmit = document.getElementById('btnSubmit');
 
@@ -177,6 +181,10 @@ function renderizarServicios() {
 
 function seleccionarServicio(servicio, cardElement) {
   estadoReserva.servicioSeleccionado = servicio;
+  estadoReserva.duracionSeleccionada = servicio.duracionMinutos || 30;
+  if (duracionSelect) {
+    duracionSelect.value = String(estadoReserva.duracionSeleccionada);
+  }
   document.querySelectorAll('.service-card').forEach(c => c.classList.remove('selected'));
   cardElement.classList.add('selected');
   actualizarResumen();
@@ -254,6 +262,7 @@ async function renderizarSlotsHorarios() {
     slotsVacioMsg.textContent = 'La barbería no atiende en esta fecha (día cerrado).';
     slotsVacioMsg.style.display = 'block';
     estadoReserva.horaSeleccionada = null;
+    if (horaFlexibleInput) horaFlexibleInput.value = '';
     actualizarResumen();
     return;
   }
@@ -291,6 +300,7 @@ async function renderizarSlotsHorarios() {
         document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
         btn.classList.add('selected');
         estadoReserva.horaSeleccionada = hora;
+        if (horaFlexibleInput) horaFlexibleInput.value = hora;
         actualizarResumen();
       });
     }
@@ -310,7 +320,10 @@ async function renderizarSlotsHorarios() {
     if (primerBtn) {
       primerBtn.classList.add('selected');
       estadoReserva.horaSeleccionada = primerDisponible;
+      if (horaFlexibleInput) horaFlexibleInput.value = primerDisponible;
     }
+  } else if (estadoReserva.horaSeleccionada && horaFlexibleInput) {
+    horaFlexibleInput.value = estadoReserva.horaSeleccionada;
   }
 
   actualizarResumen();
@@ -335,7 +348,9 @@ function actualizarResumen() {
     summaryFecha.textContent = 'Seleccionar fecha';
   }
 
-  summaryHora.textContent = estadoReserva.horaSeleccionada ? `${estadoReserva.horaSeleccionada} h` : 'Seleccionar horario';
+  summaryHora.textContent = estadoReserva.horaSeleccionada
+    ? `${estadoReserva.horaSeleccionada} h · ${estadoReserva.duracionSeleccionada} min`
+    : 'Seleccionar horario';
 
   // Habilitar o deshabilitar botón de confirmar
   const completo = estadoReserva.servicioSeleccionado && estadoReserva.fechaSeleccionada && estadoReserva.horaSeleccionada;
@@ -346,6 +361,46 @@ function actualizarResumen() {
  * Configura los eventos del formulario y envío de reserva
  */
 function configurarEventosFormulario() {
+  if (horaFlexibleInput) {
+    horaFlexibleInput.addEventListener('change', () => {
+      const hora = String(horaFlexibleInput.value || '').slice(0, 5);
+      if (!hora) {
+        estadoReserva.horaSeleccionada = null;
+        document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
+        actualizarResumen();
+        return;
+      }
+      if (!esHoraEnHorarioAtencion(hora)) {
+        mostrarToast('Elige una hora entre 09:00 y 20:00.', 'error');
+        estadoReserva.horaSeleccionada = null;
+        actualizarResumen();
+        return;
+      }
+      const ahora = new Date();
+      const hoyISO = formatearFechaISO(ahora);
+      const [hh, mm] = hora.split(':').map(Number);
+      if (estadoReserva.fechaSeleccionada === hoyISO && (hh * 60 + mm) <= (ahora.getHours() * 60 + ahora.getMinutes())) {
+        mostrarToast('Esa hora ya pasó hoy. Elige una hora posterior.', 'error');
+        estadoReserva.horaSeleccionada = null;
+        actualizarResumen();
+        return;
+      }
+      document.querySelectorAll('.slot-btn').forEach(b => {
+        b.classList.toggle('selected', b.textContent === hora && !b.disabled);
+      });
+      estadoReserva.horaSeleccionada = hora;
+      actualizarResumen();
+    });
+  }
+
+  if (duracionSelect) {
+    duracionSelect.addEventListener('change', () => {
+      const dur = Number(duracionSelect.value);
+      estadoReserva.duracionSeleccionada = Number.isFinite(dur) ? dur : 30;
+      actualizarResumen();
+    });
+  }
+
   bookingForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
@@ -383,6 +438,7 @@ function configurarEventosFormulario() {
         servicioId: estadoReserva.servicioSeleccionado.id,
         fecha: estadoReserva.fechaSeleccionada,
         hora: estadoReserva.horaSeleccionada,
+        duracionMinutos: estadoReserva.duracionSeleccionada,
         notas
       });
 
