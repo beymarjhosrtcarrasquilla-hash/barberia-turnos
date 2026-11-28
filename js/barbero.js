@@ -30,8 +30,10 @@ const LIMITE_RECIENTES = 4;
 const estadoPanel = {
   fechaActual: formatearFechaISO(new Date()),
   filtroEstado: 'todos', // 'todos', 'activos', 'completados', 'cancelados'
-  mostrarTodas: true
+  mostrarTodas: true,
+  seleccionados: new Set()
 };
+let turnosVisiblesActuales = [];
 
 // Elementos DOM de Autenticación
 const authSection = document.getElementById('authSection');
@@ -64,6 +66,14 @@ const turnosToggleWrap = document.getElementById('turnosToggleWrap');
 const btnToggleTurnos = document.getElementById('btnToggleTurnos');
 const turnosVacioMsg = document.getElementById('turnosVacioMsg');
 const filtroEstadoSelect = document.getElementById('filtroEstadoSelect');
+const filtroPills = document.querySelectorAll('.filtro-pill');
+const turnosBulkBar = document.getElementById('turnosBulkBar');
+const chkSeleccionarVisibles = document.getElementById('chkSeleccionarVisibles');
+const bulkVisiblesCount = document.getElementById('bulkVisiblesCount');
+const bulkSelectedCount = document.getElementById('bulkSelectedCount');
+const btnBulkCompletar = document.getElementById('btnBulkCompletar');
+const btnBulkPendiente = document.getElementById('btnBulkPendiente');
+const btnBulkLimpiar = document.getElementById('btnBulkLimpiar');
 
 // Métricas
 const metTotalTurnos = document.getElementById('metTotalTurnos');
@@ -289,6 +299,74 @@ function configurarEventosAuth() {
   });
 }
 
+function aplicarFiltroEstado(nuevoFiltro) {
+  estadoPanel.filtroEstado = nuevoFiltro || 'todos';
+  estadoPanel.seleccionados.clear();
+  if (filtroEstadoSelect) filtroEstadoSelect.value = estadoPanel.filtroEstado;
+  filtroPills.forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.filtro === estadoPanel.filtroEstado);
+  });
+  cargarTurnos();
+}
+
+function actualizarBarraSeleccion() {
+  if (!turnosBulkBar) return;
+  const totalVisibles = turnosVisiblesActuales.length;
+  if (totalVisibles === 0) {
+    turnosBulkBar.style.display = 'none';
+    return;
+  }
+
+  turnosBulkBar.style.display = 'flex';
+  if (bulkVisiblesCount) bulkVisiblesCount.textContent = String(totalVisibles);
+
+  const visiblesIds = new Set(turnosVisiblesActuales.map(t => String(t.id)));
+  for (const id of Array.from(estadoPanel.seleccionados)) {
+    if (!visiblesIds.has(id)) estadoPanel.seleccionados.delete(id);
+  }
+
+  const seleccionadas = turnosVisiblesActuales.filter(t => estadoPanel.seleccionados.has(String(t.id)));
+  const nSel = seleccionadas.length;
+
+  if (bulkSelectedCount) bulkSelectedCount.textContent = `${nSel} selec.`;
+  if (chkSeleccionarVisibles) {
+    chkSeleccionarVisibles.checked = nSel > 0 && nSel === totalVisibles;
+    chkSeleccionarVisibles.indeterminate = nSel > 0 && nSel < totalVisibles;
+  }
+  if (btnBulkLimpiar) btnBulkLimpiar.style.display = nSel > 0 ? 'inline-flex' : 'none';
+
+  const hayParaCompletar = seleccionadas.some(t => t.estado !== 'completado' && t.estado !== 'cancelado');
+  const hayParaPendiente = seleccionadas.some(t => t.estado === 'completado');
+
+  if (btnBulkCompletar) btnBulkCompletar.disabled = !hayParaCompletar;
+  if (btnBulkPendiente) btnBulkPendiente.disabled = !hayParaPendiente;
+}
+
+async function ejecutarCambioEstadoLote(nuevoEstado) {
+  const seleccionadas = turnosVisiblesActuales.filter(t => estadoPanel.seleccionados.has(String(t.id)));
+  const elegibles = nuevoEstado === 'completado'
+    ? seleccionadas.filter(t => t.estado !== 'completado' && t.estado !== 'cancelado')
+    : seleccionadas.filter(t => t.estado === 'completado');
+
+  if (elegibles.length === 0) return;
+
+  try {
+    for (const turno of elegibles) {
+      await actualizarEstadoReservaAsync(turno.id, nuevoEstado);
+    }
+    estadoPanel.seleccionados.clear();
+    mostrarToast(
+      nuevoEstado === 'completado'
+        ? `${elegibles.length} turno(s) marcados como completados.`
+        : `${elegibles.length} turno(s) pasados a no completados.`,
+      'success'
+    );
+    await cargarTurnos();
+  } catch (err) {
+    mostrarToast(err.message, 'error');
+  }
+}
+
 /**
  * Configuración de controles de la agenda
  */
@@ -298,6 +376,7 @@ function configurarEventosAgenda() {
 
   fechaFiltroInput.addEventListener('change', (e) => {
     estadoPanel.fechaActual = e.target.value;
+    estadoPanel.seleccionados.clear();
     actualizarTextoFechaTitulo();
     cargarTurnos();
   });
@@ -312,15 +391,57 @@ function configurarEventosAgenda() {
 
   btnHoy.addEventListener('click', () => {
     estadoPanel.fechaActual = formatearFechaISO(new Date());
+    estadoPanel.seleccionados.clear();
     fechaFiltroInput.value = estadoPanel.fechaActual;
     actualizarTextoFechaTitulo();
     cargarTurnos();
   });
 
   filtroEstadoSelect.addEventListener('change', (e) => {
-    estadoPanel.filtroEstado = e.target.value;
-    cargarTurnos();
+    aplicarFiltroEstado(e.target.value);
   });
+
+  filtroPills.forEach(btn => {
+    btn.addEventListener('click', () => {
+      aplicarFiltroEstado(btn.dataset.filtro);
+    });
+  });
+
+  if (chkSeleccionarVisibles) {
+    chkSeleccionarVisibles.addEventListener('change', (e) => {
+      const marcar = e.target.checked;
+      estadoPanel.seleccionados.clear();
+      if (marcar) {
+        turnosVisiblesActuales.forEach(t => estadoPanel.seleccionados.add(String(t.id)));
+      }
+      document.querySelectorAll('.turno-select-check').forEach(chk => {
+        chk.checked = marcar;
+        const card = chk.closest('.turno-card');
+        if (card) card.classList.toggle('is-selected', marcar);
+      });
+      actualizarBarraSeleccion();
+    });
+  }
+
+  if (btnBulkCompletar) {
+    btnBulkCompletar.addEventListener('click', () => ejecutarCambioEstadoLote('completado'));
+  }
+
+  if (btnBulkPendiente) {
+    btnBulkPendiente.addEventListener('click', () => ejecutarCambioEstadoLote('confirmado'));
+  }
+
+  if (btnBulkLimpiar) {
+    btnBulkLimpiar.addEventListener('click', () => {
+      estadoPanel.seleccionados.clear();
+      document.querySelectorAll('.turno-select-check').forEach(chk => {
+        chk.checked = false;
+        const card = chk.closest('.turno-card');
+        if (card) card.classList.remove('is-selected');
+      });
+      actualizarBarraSeleccion();
+    });
+  }
 
   if (btnCerrarDia) {
     btnCerrarDia.addEventListener('click', async () => {
@@ -382,6 +503,7 @@ function cambiarDia(offset) {
   const d = new Date(estadoPanel.fechaActual + 'T00:00:00');
   d.setDate(d.getDate() + offset);
   estadoPanel.fechaActual = formatearFechaISO(d);
+  estadoPanel.seleccionados.clear();
   fechaFiltroInput.value = estadoPanel.fechaActual;
   actualizarTextoFechaTitulo();
   cargarTurnos();
@@ -390,10 +512,19 @@ function cambiarDia(offset) {
 function actualizarTextoFechaTitulo() {
   const [anio, mes, dia] = estadoPanel.fechaActual.split('-');
   const hoyISO = formatearFechaISO(new Date());
+  const esHoy = estadoPanel.fechaActual === hoyISO;
 
-  fechaTitulo.textContent = estadoPanel.fechaActual === hoyISO
+  fechaTitulo.textContent = esHoy
     ? `Agenda de Hoy (${dia}/${mes}/${anio})`
     : `Agenda del ${dia}/${mes}/${anio}`;
+
+  if (btnHoy) {
+    btnHoy.textContent = esHoy ? 'Hoy ✓' : 'Ir a Hoy';
+    btnHoy.classList.toggle('is-today', esHoy);
+    btnHoy.classList.toggle('is-not-today', !esHoy);
+    btnHoy.title = esHoy ? 'Estás viendo la agenda de hoy' : 'Volver a la agenda de hoy';
+    btnHoy.setAttribute('aria-pressed', esHoy ? 'true' : 'false');
+  }
 }
 
 /**
@@ -419,7 +550,7 @@ async function cargarTurnos() {
   // Aplicar filtro de estado
   let filtradas = reservasDia;
   if (estadoPanel.filtroEstado === 'activos') {
-    filtradas = reservasDia.filter(r => r.estado === 'confirmado' || r.estado === 'pendiente');
+    filtradas = reservasDia.filter(r => r.estado !== 'completado' && r.estado !== 'cancelado');
   } else if (estadoPanel.filtroEstado === 'completados') {
     filtradas = reservasDia.filter(r => r.estado === 'completado');
   } else if (estadoPanel.filtroEstado === 'cancelados') {
@@ -465,6 +596,8 @@ function renderizarListaTurnos(turnos) {
   turnosList.innerHTML = '';
 
   if (turnos.length === 0) {
+    turnosVisiblesActuales = [];
+    actualizarBarraSeleccion();
     turnosVacioMsg.style.display = 'block';
     if (turnosToggleWrap) turnosToggleWrap.style.display = 'none';
     return;
@@ -474,6 +607,7 @@ function renderizarListaTurnos(turnos) {
 
   const hayMas = turnos.length > LIMITE_RECIENTES;
   const visibles = (hayMas && !estadoPanel.mostrarTodas) ? turnos.slice(0, LIMITE_RECIENTES) : turnos;
+  turnosVisiblesActuales = visibles;
 
   if (turnosToggleWrap && btnToggleTurnos) {
     if (hayMas) {
@@ -490,17 +624,21 @@ function renderizarListaTurnos(turnos) {
     const card = document.createElement('div');
     const estadoSeguro = ['pendiente', 'confirmado', 'completado', 'cancelado'].includes(t.estado) ? t.estado : 'pendiente';
     const idSeguro = esc(t.id);
+    const estaSeleccionado = estadoPanel.seleccionados.has(String(t.id));
     const telWa = normalizarTelefonoWhatsApp(t.telefono);
     const msgRecordatorio = encodeURIComponent(
       `Hola ${t.cliente}, te recordamos tu turno en ${NEGOCIO_CONFIG.nombre} el ${t.fecha} a las ${t.hora} (${t.servicioNombre}). ¡Te esperamos!`
     );
     const waUrl = telWa ? `https://wa.me/${telWa}?text=${msgRecordatorio}` : '';
-    card.className = `turno-card ${estadoSeguro}`;
+    card.className = `turno-card ${estadoSeguro}${estaSeleccionado ? ' is-selected' : ''}`;
 
     card.innerHTML = `
-      <div class="turno-time">
-        <span class="turno-hora">${esc(t.hora)}</span>
-        <span class="turno-duracion">${esc(Number(t.duracionMinutos) || 30)} min</span>
+      <div class="turno-select-wrap">
+        <input type="checkbox" class="turno-select-check" data-select-id="${idSeguro}" aria-label="Seleccionar turno de ${esc(t.cliente)}" ${estaSeleccionado ? 'checked' : ''}>
+        <div class="turno-time">
+          <span class="turno-hora">${esc(t.hora)}</span>
+          <span class="turno-duracion">${esc(Number(t.duracionMinutos) || 30)} min</span>
+        </div>
       </div>
 
       <div class="turno-client">
@@ -526,6 +664,12 @@ function renderizarListaTurnos(turnos) {
           </button>
         ` : ''}
 
+        ${estadoSeguro === 'completado' ? `
+          <button type="button" class="nav-btn action-btn action-pendiente" data-action="pendiente" data-id="${idSeguro}" title="Volver a estado no completado">
+            ↺ No completado
+          </button>
+        ` : ''}
+
         ${telWa ? `
           <a href="${esc(waUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-whatsapp" title="Enviar recordatorio por WhatsApp">
             💬 WhatsApp
@@ -544,6 +688,20 @@ function renderizarListaTurnos(turnos) {
       </div>
     `;
 
+    const chkSelect = card.querySelector('.turno-select-check');
+    if (chkSelect) {
+      chkSelect.addEventListener('change', (e) => {
+        const key = String(t.id);
+        if (e.target.checked) {
+          estadoPanel.seleccionados.add(key);
+        } else {
+          estadoPanel.seleccionados.delete(key);
+        }
+        card.classList.toggle('is-selected', e.target.checked);
+        actualizarBarraSeleccion();
+      });
+    }
+
     // Eventos de botones de acción
     const btnComp = card.querySelector('[data-action="completar"]');
     if (btnComp) {
@@ -551,6 +709,19 @@ function renderizarListaTurnos(turnos) {
         try {
           await actualizarEstadoReservaAsync(t.id, 'completado');
           mostrarToast(`Turno de ${t.cliente} marcado como completado.`, 'success');
+          await cargarTurnos();
+        } catch (err) {
+          mostrarToast(err.message, 'error');
+        }
+      });
+    }
+
+    const btnPend = card.querySelector('[data-action="pendiente"]');
+    if (btnPend) {
+      btnPend.addEventListener('click', async () => {
+        try {
+          await actualizarEstadoReservaAsync(t.id, 'confirmado');
+          mostrarToast(`Turno de ${t.cliente} pasado a no completado.`, 'info');
           await cargarTurnos();
         } catch (err) {
           mostrarToast(err.message, 'error');
@@ -588,6 +759,7 @@ function renderizarListaTurnos(turnos) {
 
     turnosList.appendChild(card);
   });
+  actualizarBarraSeleccion();
 }
 
 /**

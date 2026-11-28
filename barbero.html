@@ -113,42 +113,69 @@
     <section class="agenda-controls">
       <div class="date-nav">
         <button type="button" id="btnDiaAnterior" class="btn-icon" title="Día anterior">◀</button>
-        <button type="button" id="btnHoy" class="nav-btn" style="padding: 6px 12px; font-size: 0.85rem;">Hoy</button>
+        <button type="button" id="btnHoy" class="nav-btn btn-hoy is-today" title="Estás viendo la agenda de hoy">Hoy ✓</button>
         <button type="button" id="btnDiaSiguiente" class="btn-icon" title="Día siguiente">▶</button>
-        <input type="date" id="fechaFiltroInput" class="form-input" style="width: auto; padding: 6px 10px; font-size: 0.9rem;">
+        <input type="date" id="fechaFiltroInput" class="form-input date-picker-input">
       </div>
 
-      <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
-        <select id="filtroEstadoSelect" class="form-select" style="width: auto; padding: 8px 12px;">
-          <option value="todos">Todos los estados</option>
-          <option value="activos">Solo activos / pendientes</option>
-          <option value="completados">Solo completados</option>
-          <option value="cancelados">Solo cancelados</option>
+      <div class="agenda-filter-group">
+        <select id="filtroEstadoSelect" class="form-select agenda-filter-select" aria-label="Filtrar turnos por estado">
+          <option value="todos">Todos los turnos</option>
+          <option value="activos">No completados / Pendientes</option>
+          <option value="completados">Completados</option>
+          <option value="cancelados">Cancelados</option>
         </select>
 
         <button type="button" id="btnNuevoTurnoManual" class="nav-btn primary" style="font-weight: 600;">
           <span>+</span> Nuevo Turno
         </button>
-
       </div>
     </section>
 
     <!-- Bloqueo rápido de horarios -->
-    <section class="booking-panel" id="seccionBloqueo" style="margin-bottom: 20px; padding: 16px;">
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px;">
-        <h3 style="font-size: 1.05rem; margin: 0;">Bloqueo rápido de horarios</h3>
-        <button type="button" id="btnCerrarDia" class="nav-btn" style="font-size: 0.82rem; padding: 6px 12px;">
+    <section class="booking-panel bloqueo-compacto" id="seccionBloqueo">
+      <div class="bloqueo-header">
+        <h3 class="bloqueo-title">Bloqueo rápido de horarios</h3>
+        <button type="button" id="btnCerrarDia" class="nav-btn btn-cerrar-dia">
           Cerrar día completo
         </button>
       </div>
-      <p id="bloqueoSubtitulo" style="color: var(--text-muted); font-size: 0.82rem; margin-bottom: 10px;">
-        Toca una hora para marcarla como <strong>No disponible</strong> (almuerzo, diligencia). Los clientes no la verán. Vuelve a tocarla para liberarla. Las horas con turno activo no se pueden bloquear.
+      <p id="bloqueoSubtitulo" class="bloqueo-subtitulo">
+        Toca una hora para marcarla como <strong>No disponible</strong> (almuerzo, diligencia). Vuelve a tocarla para liberarla.
       </p>
       <div id="bloqueoGrid" class="slots-container"></div>
     </section>
 
-    <!-- Título Dinámico de la Fecha -->
-    <h2 id="fechaTitulo" style="margin-bottom: 16px; font-size: 1.3rem;">Agenda del Día</h2>
+    <!-- Título Dinámico de la Fecha y Filtros/Selección Rápida -->
+    <div class="agenda-header-bar">
+      <h2 id="fechaTitulo" class="agenda-fecha-titulo">Agenda del Día</h2>
+      <div class="filtro-pills" role="group" aria-label="Filtro rápido de estado">
+        <button type="button" class="filtro-pill active" data-filtro="todos">Todos</button>
+        <button type="button" class="filtro-pill" data-filtro="activos">No completados</button>
+        <button type="button" class="filtro-pill" data-filtro="completados">Completados</button>
+        <button type="button" class="filtro-pill" data-filtro="cancelados">Cancelados</button>
+      </div>
+    </div>
+
+    <!-- Barra de Selección Rápida -->
+    <div id="turnosBulkBar" class="turnos-bulk-bar" style="display: none;">
+      <label class="bulk-select-all">
+        <input type="checkbox" id="chkSeleccionarVisibles">
+        <span>Seleccionar visibles (<span id="bulkVisiblesCount">0</span>)</span>
+      </label>
+      <div class="bulk-actions">
+        <span id="bulkSelectedCount" class="bulk-count">0 selec.</span>
+        <button type="button" id="btnBulkCompletar" class="nav-btn bulk-btn bulk-btn-success" disabled>
+          ✓ Marcar completados
+        </button>
+        <button type="button" id="btnBulkPendiente" class="nav-btn bulk-btn bulk-btn-warn" disabled>
+          ↺ Pasar a no completados
+        </button>
+        <button type="button" id="btnBulkLimpiar" class="nav-btn bulk-btn" style="display: none;">
+          Limpiar
+        </button>
+      </div>
+    </div>
 
     <!-- Lista de Turnos -->
     <section class="turnos-list" id="turnosList">
