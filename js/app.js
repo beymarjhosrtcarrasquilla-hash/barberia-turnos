@@ -34,6 +34,7 @@ const slotsVacioMsg = document.getElementById('slotsVacio');
 const disponibilidadOcupados = document.getElementById('disponibilidadOcupados');
 const horaFlexibleInput = document.getElementById('horaFlexibleInput');
 let disponibilidadFechaActual = { diaCerrado: false, horasOcupadas: [], horasBloqueadas: [], ocupacionesDetalle: [] };
+let detalleOcupadosExpandido = false;
 const duracionSelect = document.getElementById('duracionSelect');
 const bookingForm = document.getElementById('bookingForm');
 const btnSubmit = document.getElementById('btnSubmit');
@@ -282,6 +283,7 @@ async function renderizarSlotsHorarios() {
   }
 
   disponibilidadFechaActual = { diaCerrado: false, horasOcupadas, horasBloqueadas, ocupacionesDetalle };
+  detalleOcupadosExpandido = false;
   const tramos = obtenerTramosOcupados();
 
   const todosLosSlots = generarSlotsDisponibles();
@@ -497,12 +499,41 @@ function renderizarResumenDisponibilidad() {
     return `<span class="ocupado-chip ${t.tipo === 'bloqueado' ? 'is-bloqueado' : ''}">${escaparHTML(t.hora)} – ${escaparHTML(t.fin)} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo}) · Libre desde ${escaparHTML(t.fin)}</span>`;
   }).join('');
 
+  const totalOcupados = tramos.length;
+  const textoToggle = detalleOcupadosExpandido
+    ? `▴ Ocultar detalle ocupado (${totalOcupados})`
+    : `▾ Ver detalle ocupado (${totalOcupados})`;
+
   disponibilidadOcupados.innerHTML = `
-    <div class="disp-label">⛔ Tramos ocupados / no disponibles este día:</div>
-    <div class="disponibilidad-chips">${chips}</div>
     ${timelineHtml}
     ${estadoHtml}
+    <div class="disponibilidad-detalle-wrap">
+      <button
+        type="button"
+        id="btnToggleDetalleOcupado"
+        class="btn-toggle-ocupados"
+        aria-expanded="${detalleOcupadosExpandido ? 'true' : 'false'}"
+        aria-controls="detalleOcupadosPanel"
+      >${textoToggle}</button>
+      <div id="detalleOcupadosPanel" class="disponibilidad-detalle-panel" ${detalleOcupadosExpandido ? '' : 'hidden'}>
+        <div class="disp-label">⛔ Tramos ocupados / no disponibles este día:</div>
+        <div class="disponibilidad-chips">${chips}</div>
+      </div>
+    </div>
   `;
+
+  const btnToggle = disponibilidadOcupados.querySelector('#btnToggleDetalleOcupado');
+  const detallePanel = disponibilidadOcupados.querySelector('#detalleOcupadosPanel');
+  if (btnToggle && detallePanel) {
+    btnToggle.addEventListener('click', () => {
+      detalleOcupadosExpandido = !detalleOcupadosExpandido;
+      btnToggle.setAttribute('aria-expanded', detalleOcupadosExpandido ? 'true' : 'false');
+      btnToggle.textContent = detalleOcupadosExpandido
+        ? `▴ Ocultar detalle ocupado (${totalOcupados})`
+        : `▾ Ver detalle ocupado (${totalOcupados})`;
+      detallePanel.hidden = !detalleOcupadosExpandido;
+    });
+  }
 
   const detalleEl = disponibilidadOcupados.querySelector('#timelineDetalle');
   if (detalleEl) {

@@ -18,6 +18,9 @@ const STORAGE_KEYS = {
 };
 
 // Configuración centralizada del negocio (FrankBarber - Cali, Colombia)
+// [BASE LISTA PARA ENTREGA CLIENTE]:
+// Reemplazar los marcadores de WhatsApp e Instagram abajo cuando el cliente confirme los definitivos.
+// Todos los enlaces del sitio ([data-negocio-wa], [data-negocio-ig], [data-negocio="..."]) se sincronizan desde aquí.
 export const NEGOCIO_CONFIG = Object.freeze({
   nombre: 'FrankBarber',
   ciudad: 'Cali, Colombia',
@@ -25,9 +28,11 @@ export const NEGOCIO_CONFIG = Object.freeze({
   direccion: 'Calle 63, Las Ceibas / Sector La Nueva Base, Cali',
   mapsUrl: 'https://maps.app.goo.gl/bCyamJJ8cXh65JNDA',
   urlPublica: 'https://fran-barbe.pages.dev',
+  // PENDIENTE CLIENTE: actualizar teléfono visible y número WhatsApp real (formato 57XXXXXXXXXX)
   telefonoVisible: '+57 300 000 0000',
   whatsapp: '573000000000',
   whatsappUrl: 'https://wa.me/573000000000',
+  // PENDIENTE CLIENTE: actualizar usuario y URL oficial de Instagram
   instagram: '@frankbarber',
   instagramUrl: 'https://www.instagram.com/frankbarber/',
   moneda: 'COP',

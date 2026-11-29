@@ -1763,3 +1763,45 @@ footer {
   border: 1px solid rgba(245, 158, 11, 0.35);
   color: #fde68a;
 }
+
+.disponibilidad-detalle-wrap {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.btn-toggle-ocupados {
+  appearance: none;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  border-radius: var(--radius-full);
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-toggle-ocupados:hover,
+.btn-toggle-ocupados:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  border-color: rgba(212, 175, 55, 0.45);
+  outline: none;
+}
+
+.disponibilidad-detalle-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.disponibilidad-detalle-panel[hidden] {
+  display: none;
+}
