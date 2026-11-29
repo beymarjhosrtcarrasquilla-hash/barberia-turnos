@@ -20,15 +20,14 @@
   <header class="navbar">
     <div class="container nav-content">
       <div class="brand">
-        <svg class="brand-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="9.5" opacity="0.35"/>
-          <path d="M8 16L16.5 7.5a1.5 1.5 0 0 1 2.1 2.1L12.5 15.7"/>
-          <path d="M6.4 17.6l2.4-2.4"/>
-          <path d="M9.5 8.5l5.8 5.8"/>
-          <circle cx="7.8" cy="7.8" r="1.3"/>
-          <circle cx="16.2" cy="16.2" r="1.3"/>
+        <svg class="brand-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="6.5" cy="17.5" r="2.5"/>
+          <circle cx="17.5" cy="17.5" r="2.5"/>
+          <path d="M8.3 15.6L18 4.5"/>
+          <path d="M15.7 15.6L6 4.5"/>
+          <circle cx="12" cy="11.2" r="0.9" fill="currentColor" stroke="none"/>
         </svg>
-        <span data-negocio="nombre">Frank Barber</span>
+        <span class="brand-title" data-negocio="nombre">Frank Barber</span>
       </div>
       <nav class="nav-links">
         <a id="btnCompartirWhatsApp" href="https://wa.me/?text=Agenda%20tu%20corte%20en%20FrankBarber%20(Cali)%20aqu%C3%AD%3A%20https%3A%2F%2Ffran-barbe.pages.dev" target="_blank" rel="noopener noreferrer" class="social-icon-btn is-wa is-sm" aria-label="Compartir Frank Barber por WhatsApp" title="Compartir por WhatsApp">
@@ -54,8 +53,8 @@
           <span class="status-label">Consultando estado...</span>
         </button>
       </div>
-      <h1>Bienvenido a Frank Barber</h1>
-      <p>Cortes de precisión y barbería clásica.</p>
+      <h1>Bienvenido a <span class="hero-brand-accent" data-negocio="nombre">Frank Barber</span></h1>
+      <p class="hero-subtitle">Cortes de precisión y barbería clásica.</p>
 
       <div class="hero-cta-row">
         <button type="button" id="btnIrSepararTurno" class="btn-primary-large hero-cta-btn">
@@ -72,10 +71,9 @@
           <span>Horario: <strong>Lun a Sáb 09:00 – 20:00</strong></span>
         </div>
         <div class="social-icon-group" aria-label="Redes y ubicación de Frank Barber">
-          <a id="btnWhatsAppHero" data-negocio-wa href="https://wa.me/573216261452" target="_blank" rel="noopener noreferrer" class="social-icon-btn is-wa" aria-label="Escribir por WhatsApp" title="WhatsApp">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M20 11.5a8.5 8.5 0 0 1-12.4 7.5L3 20l1.1-4.4A8.5 8.5 0 1 1 20 11.5z"/>
-              <path d="M9.5 9.2c.2-.4.5-.5.8-.5h.5c.2 0 .4.1.5.4l.6 1.4c.1.2.1.4-.1.6l-.4.5c-.1.1-.1.3 0 .5a6.2 6.2 0 0 0 2.5 2.5c.2.1.4.1.5 0l.5-.4c.2-.2.4-.2.6-.1l1.4.6c.3.1.4.3.4.5v.5c0 .3-.1.6-.5.8-.6.3-1.4.3-2.2 0a9.3 9.3 0 0 1-4.7-4.7c-.3-.8-.3-1.6 0-2.2z"/>
+          <a id="btnWhatsAppHero" data-negocio-wa href="https://wa.me/573216261452?text=Hola%20Frank%20Barber%2C%20quiero%20informaci%C3%B3n%20o%20apartar%20un%20turno." target="_blank" rel="noopener noreferrer" class="social-icon-btn is-wa" aria-label="Escribir por WhatsApp" title="WhatsApp">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.08c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.8-4.17-4.95-4.36-.14-.19-1.18-1.57-1.18-3s.75-2.13 1.02-2.42c.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.59.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.27.1 1.7.8 1.99.95.29.14.48.22.55.34.07.12.07.7-.17 1.38z"/>
             </svg>
           </a>
           <a id="btnInstagramHero" data-negocio-ig href="https://www.instagram.com/frankbarber/" target="_blank" rel="noopener noreferrer" class="social-icon-btn is-ig" aria-label="Instagram @frankbarber" title="Instagram @frankbarber">
@@ -423,6 +421,9 @@
 
       <div class="modal-actions">
         <a id="btnWhatsApp" target="_blank" rel="noopener noreferrer" class="btn-whatsapp">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.08c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.8-4.17-4.95-4.36-.14-.19-1.18-1.57-1.18-3s.75-2.13 1.02-2.42c.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.59.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.27.1 1.7.8 1.99.95.29.14.48.22.55.34.07.12.07.7-.17 1.38z"/>
+          </svg>
           Enviar comprobante por WhatsApp
         </a>
         <a id="btnCalendar" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 6px;">
@@ -488,10 +489,9 @@
         <button type="button" id="btnAbrirSoporte" class="footer-link-btn">Soporte / Reportar falla</button>
       </p>
       <div class="social-icon-group footer-social-icons" aria-label="Canales de contacto">
-        <a data-negocio-wa href="https://wa.me/573216261452" target="_blank" rel="noopener noreferrer" class="social-icon-btn is-wa is-sm" aria-label="WhatsApp" title="WhatsApp">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 11.5a8.5 8.5 0 0 1-12.4 7.5L3 20l1.1-4.4A8.5 8.5 0 1 1 20 11.5z"/>
-            <path d="M9.5 9.2c.2-.4.5-.5.8-.5h.5c.2 0 .4.1.5.4l.6 1.4c.1.2.1.4-.1.6l-.4.5c-.1.1-.1.3 0 .5a6.2 6.2 0 0 0 2.5 2.5c.2.1.4.1.5 0l.5-.4c.2-.2.4-.2.6-.1l1.4.6c.3.1.4.3.4.5v.5c0 .3-.1.6-.5.8-.6.3-1.4.3-2.2 0a9.3 9.3 0 0 1-4.7-4.7c-.3-.8-.3-1.6 0-2.2z"/>
+        <a data-negocio-wa href="https://wa.me/573216261452?text=Hola%20Frank%20Barber%2C%20quiero%20informaci%C3%B3n%20o%20apartar%20un%20turno." target="_blank" rel="noopener noreferrer" class="social-icon-btn is-wa is-sm" aria-label="WhatsApp" title="WhatsApp">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2zm5.79 14.08c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.12-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.8-4.17-4.95-4.36-.14-.19-1.18-1.57-1.18-3s.75-2.13 1.02-2.42c.27-.29.58-.36.77-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.48-.14.17-.3.38-.43.51-.14.14-.29.3-.12.59.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.65-.14.27.1 1.7.8 1.99.95.29.14.48.22.55.34.07.12.07.7-.17 1.38z"/>
           </svg>
         </a>
         <a data-negocio-ig href="https://www.instagram.com/frankbarber/" target="_blank" rel="noopener noreferrer" class="social-icon-btn is-ig is-sm" aria-label="Instagram @frankbarber" title="Instagram @frankbarber">

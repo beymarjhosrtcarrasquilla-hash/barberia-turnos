@@ -127,6 +127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   configurarWizardPasos();
   renderizarServicios();
   inicializarContactoNegocio();
+  configurarAccesoDirectoWhatsApp();
   configurarCompartirWhatsApp();
   inicializarSelectorFecha();
   configurarConsultaCita();
@@ -145,6 +146,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     sincronizarEstadoBarberoCliente()
   ]);
   inicializarContactoNegocio();
+  configurarAccesoDirectoWhatsApp();
   renderizarServicios();
   await renderizarSlotsHorarios();
   actualizarResumen();
@@ -346,6 +348,26 @@ function configurarNavegacionPortal() {
   btnVolverInicioConsulta?.addEventListener('click', mostrarInicio);
   btnCambiarAConsulta?.addEventListener('click', abrirConsulta);
   btnCambiarAReserva?.addEventListener('click', abrirReserva);
+}
+
+/**
+ * Configura los accesos directos de WhatsApp ([data-negocio-wa]) con el número activo y mensaje inicial
+ */
+function configurarAccesoDirectoWhatsApp() {
+  const waActivo = obtenerWhatsappActivo();
+  const baseUrl = waActivo?.whatsappUrl || NEGOCIO_CONFIG.whatsappUrl;
+  if (!baseUrl) return;
+  const mensaje = encodeURIComponent(
+    `Hola ${NEGOCIO_CONFIG.nombre}, quiero información o apartar un turno.`
+  );
+  const hrefFinal = `${baseUrl}?text=${mensaje}`;
+  document.querySelectorAll('[data-negocio-wa]').forEach((el) => {
+    el.href = hrefFinal;
+    if (waActivo?.telefonoVisible) {
+      el.title = `WhatsApp (${waActivo.telefonoVisible})`;
+      el.setAttribute('aria-label', `Escribir por WhatsApp (${waActivo.telefonoVisible})`);
+    }
+  });
 }
 
 /**

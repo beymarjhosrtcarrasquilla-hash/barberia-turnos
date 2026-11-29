@@ -132,8 +132,12 @@ a:hover {
 }
 
 .brand-logo {
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
+  padding: 6px;
+  border-radius: 9px;
+  background: rgba(197, 160, 89, 0.1);
+  border: 1px solid rgba(197, 160, 89, 0.32);
   color: var(--primary);
   flex-shrink: 0;
   display: block;
@@ -318,16 +322,25 @@ a:hover {
 }
 
 .hero h1 {
-  font-size: clamp(1.8rem, 4vw, 2.6rem);
-  font-weight: 700;
-  margin-bottom: 10px;
+  font-size: clamp(2.45rem, 6.2vw, 4.1rem);
+  font-weight: 800;
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  margin-bottom: 14px;
   color: #fff;
+  max-width: 15ch;
 }
 
-.hero p {
-  font-size: 1rem;
+.hero-brand-accent {
+  color: var(--primary);
+}
+
+.hero p,
+.hero-subtitle {
+  font-size: clamp(1.05rem, 1.8vw, 1.25rem);
+  line-height: 1.5;
   color: var(--text-muted);
-  max-width: 580px;
+  max-width: 540px;
 }
 
 .hero-meta {
@@ -828,15 +841,27 @@ a:hover {
   background: #25d366;
   color: #fff;
   border: none;
-  padding: 10px;
+  padding: 11px 16px;
+  min-height: 44px;
   border-radius: var(--radius-sm);
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: 0.9rem;
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
+  transition: var(--transition);
+}
+
+.btn-whatsapp:hover {
+  background: #1ebe5d;
+}
+
+.btn-whatsapp svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 .btn-secondary {
@@ -3082,6 +3107,15 @@ body.has-bottom-nav {
 @media (max-width: 540px) {
   .container {
     padding: 0 16px;
+  }
+  .brand {
+    font-size: 0.96rem;
+    gap: 8px;
+  }
+  .brand-logo {
+    width: 32px;
+    height: 32px;
+    padding: 5px;
   }
   .hero {
     padding: 28px 0 22px;
