@@ -115,7 +115,7 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">Bloques de referencia (09:00 – 20:00)</label>
+            <label class="form-label" id="bloquesHorarioLabel">Bloques de referencia (09:00 – 20:00)</label>
             <div id="slotsContainer" class="slots-container">
               <!-- Renderizado dinámicamente -->
             </div>
@@ -132,7 +132,7 @@
               <div class="form-group">
                 <label for="horaFlexibleInput" class="form-label">O elige otra hora (flexible)</label>
                 <input type="time" id="horaFlexibleInput" class="form-input" min="09:00" max="20:00" step="60">
-                <span class="field-hint">Cualquier hora entre 09:00 y 20:00 (ej. 09:20, 14:40).</span>
+                <span class="field-hint" id="horaFlexibleHint">Cualquier hora entre 09:00 y 20:00 (ej. 09:20, 14:40).</span>
               </div>
               <div class="form-group">
                 <label for="duracionSelect" class="form-label">Duración estimada</label>

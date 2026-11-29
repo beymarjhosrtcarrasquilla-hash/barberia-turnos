@@ -7,6 +7,8 @@ import {
   calcularRecargoDomicilio,
   generarSlotsDisponibles,
   esHoraEnHorarioAtencion,
+  obtenerHorarioDia,
+  sincronizarHorarioSemanalAsync,
   horaAMinutos,
   sumarMinutosAHora,
   construirOcupacionesDetalle,
@@ -105,13 +107,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   actualizarResumen();
   registrarServiceWorker();
 
-  // Sincronizar servicios reales, WhatsApp activo y estado del barbero desde Supabase
+  // Sincronizar servicios reales, WhatsApp activo, horario semanal y estado del barbero desde Supabase
   await Promise.all([
     cargarServiciosAsync({ incluirInactivos: false }),
     sincronizarWhatsappActivoAsync(),
+    sincronizarHorarioSemanalAsync(),
     sincronizarEstadoBarberoCliente()
   ]);
   renderizarServicios();
+  await renderizarSlotsHorarios();
   actualizarResumen();
 });
 
@@ -441,13 +445,32 @@ async function renderizarSlotsHorarios() {
   slotsVacioMsg.textContent = 'No hay turnos disponibles para esta fecha.';
   slotsContainer.innerHTML = '';
 
-  let diaCerrado = false;
+  const cfgDia = obtenerHorarioDia(fecha);
+  const bloquesLabel = document.getElementById('bloquesHorarioLabel');
+  const horaHint = document.getElementById('horaFlexibleHint');
+  if (bloquesLabel) {
+    bloquesLabel.textContent = cfgDia.activo
+      ? `Bloques de referencia (${cfgDia.apertura} – ${cfgDia.cierre})`
+      : 'Bloques de referencia (Día cerrado)';
+  }
+  if (horaHint) {
+    horaHint.textContent = cfgDia.activo
+      ? `Cualquier hora entre ${cfgDia.apertura} y ${cfgDia.cierre} para este día.`
+      : 'Este día de la semana no hay atención.';
+  }
+  if (horaFlexibleInput) {
+    horaFlexibleInput.min = cfgDia.apertura;
+    horaFlexibleInput.max = cfgDia.cierre;
+    horaFlexibleInput.disabled = !cfgDia.activo;
+  }
+
+  let diaCerrado = !cfgDia.activo;
   let horasOcupadas = [];
   let horasBloqueadas = [];
   let ocupacionesDetalle = [];
   try {
     const disp = await cargarDisponibilidadFecha(fecha);
-    diaCerrado = disp.diaCerrado;
+    diaCerrado = diaCerrado || disp.diaCerrado;
     horasOcupadas = disp.horasOcupadas || [];
     horasBloqueadas = disp.horasBloqueadas || [];
     ocupacionesDetalle = Array.isArray(disp.ocupacionesDetalle)
@@ -463,7 +486,9 @@ async function renderizarSlotsHorarios() {
     if (disponibilidadOcupados) {
       disponibilidadOcupados.innerHTML = '<span class="disp-estado-cerrado">⛔ Día cerrado: el barbero no atiende en esta fecha.</span>';
     }
-    slotsVacioMsg.textContent = 'La barbería no atiende en esta fecha (día cerrado).';
+    slotsVacioMsg.textContent = !cfgDia.activo
+      ? 'La barbería no atiende este día de la semana.'
+      : 'La barbería no atiende en esta fecha (día cerrado).';
     slotsVacioMsg.style.display = 'block';
     estadoReserva.horaSeleccionada = null;
     if (horaFlexibleInput) horaFlexibleInput.value = '';
@@ -471,11 +496,16 @@ async function renderizarSlotsHorarios() {
     return;
   }
 
+  if (estadoReserva.horaSeleccionada && !esHoraEnHorarioAtencion(estadoReserva.horaSeleccionada, fecha)) {
+    estadoReserva.horaSeleccionada = null;
+    if (horaFlexibleInput) horaFlexibleInput.value = '';
+  }
+
   disponibilidadFechaActual = { diaCerrado: false, horasOcupadas, horasBloqueadas, ocupacionesDetalle };
   detalleOcupadosExpandido = false;
   const tramos = obtenerTramosOcupados();
 
-  const todosLosSlots = generarSlotsDisponibles();
+  const todosLosSlots = generarSlotsDisponibles(HORARIOS_CONFIG.intervaloMinutos, fecha);
 
   // Si la fecha seleccionada es hoy, bloquear horas que ya pasaron
   const ahora = new Date();
@@ -596,8 +626,12 @@ function buscarConflictoHorario(hora, duracionMinutos = 30, tramos = obtenerTram
 }
 
 function renderizarLineaJornada(tramos) {
-  const minInicio = horaAMinutos(HORARIOS_CONFIG.apertura);
-  const minFin = horaAMinutos(HORARIOS_CONFIG.cierreFlexible || HORARIOS_CONFIG.cierre);
+  const fecha = estadoReserva.fechaSeleccionada;
+  const cfgDia = obtenerHorarioDia(fecha);
+  const aperturaStr = cfgDia.apertura || HORARIOS_CONFIG.apertura;
+  const cierreStr = cfgDia.cierre || HORARIOS_CONFIG.cierreFlexible || HORARIOS_CONFIG.cierre;
+  const minInicio = horaAMinutos(aperturaStr);
+  const minFin = horaAMinutos(cierreStr);
   const totalMin = Math.max(60, minFin - minInicio);
 
   const clampPct = (val) => Math.max(0, Math.min(100, val));
@@ -614,7 +648,7 @@ function renderizarLineaJornada(tramos) {
 
   let segSeleccion = '';
   const horaSel = estadoReserva.horaSeleccionada;
-  if (horaSel && esHoraEnHorarioAtencion(horaSel)) {
+  if (horaSel && esHoraEnHorarioAtencion(horaSel, fecha)) {
     const selIni = horaAMinutos(horaSel);
     const selFin = selIni + (Number(estadoReserva.duracionSeleccionada) || 30);
     const left = clampPct(((selIni - minInicio) / totalMin) * 100);
@@ -624,18 +658,23 @@ function renderizarLineaJornada(tramos) {
     segSeleccion = `<span class="timeline-seg is-seleccion" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="Tu selección: ${escaparHTML(horaSel)} – ${escaparHTML(finStr)} (${estadoReserva.duracionSeleccionada} min)"></span>`;
   }
 
+  const medioStr = (() => {
+    const mid = Math.round((minInicio + minFin) / 2 / 30) * 30;
+    const hh = String(Math.floor(mid / 60)).padStart(2, '0');
+    const mm = String(mid % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
+  })();
+
   return `
     <div class="disponibilidad-timeline-wrap">
-      <div class="disponibilidad-timeline" role="img" aria-label="Línea visual de disponibilidad de 09:00 a 20:00">
+      <div class="disponibilidad-timeline" role="img" aria-label="Línea visual de disponibilidad de ${escaparHTML(aperturaStr)} a ${escaparHTML(cierreStr)}">
         ${segsTramos}
         ${segSeleccion}
       </div>
       <div class="timeline-ticks">
-        <span>09:00</span>
-        <span>12:00</span>
-        <span>15:00</span>
-        <span>18:00</span>
-        <span>20:00</span>
+        <span>${escaparHTML(aperturaStr)}</span>
+        <span>${escaparHTML(medioStr)}</span>
+        <span>${escaparHTML(cierreStr)}</span>
       </div>
       <div class="timeline-legend">
         <span><i class="legend-dot is-libre"></i> Libre</span>
@@ -649,6 +688,11 @@ function renderizarLineaJornada(tramos) {
 }
 
 function renderizarEstadoHoraConsultada(tramos) {
+  const fecha = estadoReserva.fechaSeleccionada;
+  const cfgDia = obtenerHorarioDia(fecha);
+  const aperturaStr = cfgDia.apertura || HORARIOS_CONFIG.apertura;
+  const cierreStr = cfgDia.cierre || HORARIOS_CONFIG.cierreFlexible || '20:00';
+
   if (estadoReserva.horaOcupadaSeleccionada) {
     const h = estadoReserva.horaOcupadaSeleccionada;
     const conflicto = buscarConflictoHorario(h, estadoReserva.duracionSeleccionada, tramos);
@@ -658,10 +702,10 @@ function renderizarEstadoHoraConsultada(tramos) {
   const horaConsultada = estadoReserva.horaSeleccionada || String(horaFlexibleInput?.value || '').slice(0, 5);
   const dur = Number(estadoReserva.duracionSeleccionada) || 30;
   if (!horaConsultada) {
-    return '<div class="disp-tip">Selecciona un bloque o escribe tu hora flexible entre 09:00 y 20:00.</div>';
+    return `<div class="disp-tip">Selecciona un bloque o escribe tu hora flexible entre ${escaparHTML(aperturaStr)} y ${escaparHTML(cierreStr)}.</div>`;
   }
-  if (!esHoraEnHorarioAtencion(horaConsultada)) {
-    return '<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ Elige una hora entre 09:00 y 20:00 (9:00 AM – 8:00 PM).</div>';
+  if (!esHoraEnHorarioAtencion(horaConsultada, fecha)) {
+    return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ Elige una hora entre ${escaparHTML(aperturaStr)} y ${escaparHTML(cierreStr)} para este día.</div>`;
   }
 
   const finConsultado = sumarMinutosAHora(horaConsultada, dur);
@@ -971,8 +1015,9 @@ function configurarEventosFormulario() {
         actualizarResumen();
         return;
       }
-      if (!esHoraEnHorarioAtencion(hora)) {
-        mostrarToast('Elige una hora entre 09:00 y 20:00 (9:00 AM – 8:00 PM).', 'error');
+      const cfgDia = obtenerHorarioDia(estadoReserva.fechaSeleccionada);
+      if (!esHoraEnHorarioAtencion(hora, estadoReserva.fechaSeleccionada)) {
+        mostrarToast(`Elige una hora entre ${cfgDia.apertura} y ${cfgDia.cierre} para este día.`, 'error');
         estadoReserva.horaSeleccionada = null;
         estadoReserva.horaOcupadaSeleccionada = null;
         renderizarResumenDisponibilidad();

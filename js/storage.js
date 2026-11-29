@@ -16,10 +16,12 @@ const STORAGE_KEYS = {
   BLOQUEOS: 'barberia_bloqueos_v1',
   DIAS_CERRADOS: 'barberia_dias_cerrados_v1',
   ESTADO_BARBERO: 'frankbarber_estado_barbero_v1',
-  COLA_PRIORITARIA: 'frankbarber_cola_prioritaria_v1'
+  COLA_PRIORITARIA: 'frankbarber_cola_prioritaria_v1',
+  HORARIO_SEMANAL: 'frankbarber_horario_semanal_v1'
 };
 
 const FECHA_SENTINEL_INACTIVO = '1900-01-01';
+const FECHA_SENTINEL_HORARIO_DIAS = '1900-01-02';
 
 // Configuración centralizada del negocio (FrankBarber - Cali, Colombia)
 // Todos los enlaces del sitio ([data-negocio-wa], [data-negocio-ig], [data-negocio="..."]) se sincronizan desde aquí
@@ -169,6 +171,137 @@ export const HORARIOS_CONFIG = {
   diasLaborables: [1, 2, 3, 4, 5, 6] // 0 = Domingo (cerrado)
 };
 
+export const HORARIO_SEMANAL_DEFAULT = Object.freeze({
+  0: { activo: false, apertura: '09:00', cierre: '18:00' }, // Domingo
+  1: { activo: true, apertura: '09:00', cierre: '20:00' },  // Lunes
+  2: { activo: true, apertura: '09:00', cierre: '20:00' },  // Martes
+  3: { activo: true, apertura: '09:00', cierre: '20:00' },  // Miércoles
+  4: { activo: true, apertura: '09:00', cierre: '20:00' },  // Jueves
+  5: { activo: true, apertura: '09:00', cierre: '20:00' },  // Viernes
+  6: { activo: true, apertura: '09:00', cierre: '20:00' }   // Sábado
+});
+
+function clonarHorarioSemanalDefault() {
+  const copia = {};
+  for (let d = 0; d <= 6; d++) {
+    copia[d] = { ...HORARIO_SEMANAL_DEFAULT[d] };
+  }
+  return copia;
+}
+
+function normalizarHoraDia(hora, fallback) {
+  const h = String(hora || '').trim().slice(0, 5);
+  return RE_HORA.test(h) ? h : fallback;
+}
+
+export function normalizarHorarioSemanal(raw) {
+  const base = clonarHorarioSemanalDefault();
+  if (!raw || typeof raw !== 'object') return base;
+  for (let d = 0; d <= 6; d++) {
+    const item = raw[d] ?? raw[String(d)];
+    if (!item || typeof item !== 'object') continue;
+    const def = base[d];
+    const activo = typeof item.activo === 'boolean' ? item.activo : def.activo;
+    let apertura = normalizarHoraDia(item.apertura, def.apertura);
+    let cierre = normalizarHoraDia(item.cierre, def.cierre);
+    if (horaAMinutos(apertura) < horaAMinutos('06:00')) apertura = '06:00';
+    if (horaAMinutos(cierre) > horaAMinutos('20:00')) cierre = '20:00';
+    if (horaAMinutos(cierre) <= horaAMinutos(apertura)) {
+      apertura = def.apertura;
+      cierre = def.cierre;
+    }
+    base[d] = { activo, apertura, cierre };
+  }
+  return base;
+}
+
+function serializarHorarioSemanal(horario) {
+  const norm = normalizarHorarioSemanal(horario);
+  const partes = ['H1'];
+  for (let d = 0; d <= 6; d++) {
+    const cfg = norm[d];
+    if (!cfg.activo) {
+      partes.push(`${d}:x`);
+    } else {
+      partes.push(`${d}:${cfg.apertura.replace(':', '')}${cfg.cierre.replace(':', '')}`);
+    }
+  }
+  return partes.join('|');
+}
+
+function deserializarHorarioSemanal(texto) {
+  const str = String(texto || '').trim();
+  if (!str.startsWith('H1|')) return null;
+  const resultado = clonarHorarioSemanalDefault();
+  const partes = str.split('|').slice(1);
+  for (const parte of partes) {
+    const m = parte.match(/^([0-6]):(x|(\d{4})(\d{4}))$/);
+    if (!m) continue;
+    const dia = Number(m[1]);
+    if (m[2] === 'x') {
+      resultado[dia] = { ...resultado[dia], activo: false };
+    } else {
+      const ap = `${m[3].slice(0, 2)}:${m[3].slice(2, 4)}`;
+      const ci = `${m[4].slice(0, 2)}:${m[4].slice(2, 4)}`;
+      resultado[dia] = { activo: true, apertura: ap, cierre: ci };
+    }
+  }
+  return normalizarHorarioSemanal(resultado);
+}
+
+function leerHorarioSemanalLocal() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.HORARIO_SEMANAL) || 'null');
+    if (raw) return normalizarHorarioSemanal(raw);
+  } catch (_) {}
+  return clonarHorarioSemanalDefault();
+}
+
+let horarioSemanalCache = leerHorarioSemanalLocal();
+
+function guardarHorarioSemanalLocal(horario) {
+  const norm = normalizarHorarioSemanal(horario);
+  horarioSemanalCache = norm;
+  try {
+    localStorage.setItem(STORAGE_KEYS.HORARIO_SEMANAL, JSON.stringify(norm));
+  } catch (_) {}
+  return norm;
+}
+
+export function obtenerHorarioSemanal() {
+  return normalizarHorarioSemanal(horarioSemanalCache);
+}
+
+export function obtenerDiaSemanaDeFecha(fecha) {
+  const f = normalizarFecha(fecha);
+  if (!RE_FECHA.test(f)) return null;
+  const d = new Date(f + 'T12:00:00');
+  return Number.isNaN(d.getTime()) ? null : d.getDay();
+}
+
+export function obtenerHorarioDia(fecha = null) {
+  const semanal = obtenerHorarioSemanal();
+  if (!fecha) {
+    return {
+      diaSemana: null,
+      activo: true,
+      apertura: HORARIOS_CONFIG.apertura,
+      cierre: HORARIOS_CONFIG.cierreFlexible || '20:00'
+    };
+  }
+  const dia = obtenerDiaSemanaDeFecha(fecha);
+  if (dia === null) {
+    return {
+      diaSemana: null,
+      activo: true,
+      apertura: HORARIOS_CONFIG.apertura,
+      cierre: HORARIOS_CONFIG.cierreFlexible || '20:00'
+    };
+  }
+  const cfg = semanal[dia] || HORARIO_SEMANAL_DEFAULT[dia];
+  return { diaSemana: dia, ...cfg };
+}
+
 export function horaAMinutos(hora) {
   if (!RE_HORA.test(String(hora || ''))) return -1;
   const [hh, mm] = String(hora).split(':').map(Number);
@@ -189,11 +322,13 @@ export function sumarMinutosAHora(hora, duracionMinutos = HORARIOS_CONFIG.interv
   return minutosAHora(inicio + dur);
 }
 
-export function esHoraEnHorarioAtencion(hora) {
+export function esHoraEnHorarioAtencion(hora, fecha = null) {
   const min = horaAMinutos(hora);
   if (min < 0) return false;
-  const minApertura = horaAMinutos(HORARIOS_CONFIG.apertura);
-  const minCierre = horaAMinutos(HORARIOS_CONFIG.cierreFlexible || HORARIOS_CONFIG.cierre);
+  const cfg = obtenerHorarioDia(fecha);
+  if (fecha && !cfg.activo) return false;
+  const minApertura = horaAMinutos(cfg.apertura || HORARIOS_CONFIG.apertura);
+  const minCierre = horaAMinutos(cfg.cierre || HORARIOS_CONFIG.cierreFlexible || HORARIOS_CONFIG.cierre);
   return min >= minApertura && min <= minCierre;
 }
 
@@ -258,16 +393,25 @@ export function normalizarEstadoReserva(estado) {
   return 'pendiente';
 }
 
-// Genera franjas horarias sugeridas según el horario de atención
-export function generarSlotsDisponibles(intervaloMinutos = HORARIOS_CONFIG.intervaloMinutos) {
+// Genera franjas horarias sugeridas según el horario de atención (global o por día de la semana)
+export function generarSlotsDisponibles(intervaloMinutos = HORARIOS_CONFIG.intervaloMinutos, fecha = null) {
   const paso = Math.max(10, Math.min(60, Number(intervaloMinutos) || 30));
+  const cfg = obtenerHorarioDia(fecha);
+  if (fecha && !cfg.activo) return [];
+
   const slots = [];
-  const [horaInicio, minInicio] = HORARIOS_CONFIG.apertura.split(':').map(Number);
-  const [horaFin, minFin] = HORARIOS_CONFIG.cierre.split(':').map(Number);
+  const aperturaStr = cfg.apertura || HORARIOS_CONFIG.apertura;
+  const cierreDiaStr = cfg.cierre || HORARIOS_CONFIG.cierreFlexible || '20:00';
+  // Si el cierre del día es 20:00 (horario base), los bloques de referencia llegan hasta 19:30 como máximo;
+  // si el barbero configuró un cierre más temprano (ej. 19:00), los bloques llegan hasta ese cierre.
+  const minInicio = horaAMinutos(aperturaStr);
+  const minCierreDia = horaAMinutos(cierreDiaStr);
+  const minCierreBaseSlots = horaAMinutos(HORARIOS_CONFIG.cierre);
+  const end = cierreDiaStr === (HORARIOS_CONFIG.cierreFlexible || '20:00')
+    ? Math.min(minCierreDia, minCierreBaseSlots)
+    : minCierreDia;
 
-  let current = horaInicio * 60 + minInicio;
-  const end = horaFin * 60 + minFin;
-
+  let current = minInicio;
   while (current <= end) {
     const hh = String(Math.floor(current / 60)).padStart(2, '0');
     const mm = String(current % 60).padStart(2, '0');
@@ -876,8 +1020,41 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo consultar días cerrados.'));
       const rows = await r.json();
       return Array.isArray(rows)
-        ? rows.map((x) => x.fecha).filter((f) => f && f !== FECHA_SENTINEL_INACTIVO)
+        ? rows
+            .map((x) => x.fecha)
+            .filter((f) => f && f !== FECHA_SENTINEL_INACTIVO && f !== FECHA_SENTINEL_HORARIO_DIAS)
         : [];
+    },
+
+    async obtenerHorarioSemanal() {
+      const r = await fetch(
+        `${baseUrl}/rest/v1/dias_cerrados?select=fecha,motivo&fecha=eq.${encodeURIComponent(FECHA_SENTINEL_HORARIO_DIAS)}`,
+        {
+          method: 'GET',
+          headers: buildHeaders(null)
+        }
+      );
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo consultar el horario semanal.'));
+      const rows = await r.json();
+      const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+      if (!row || !row.motivo) return null;
+      return deserializarHorarioSemanal(row.motivo);
+    },
+
+    async guardarHorarioSemanal(horario) {
+      const token = await asegurarTokenBarbero();
+      const serializado = serializarHorarioSemanal(horario);
+      const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?on_conflict=fecha`, {
+        method: 'POST',
+        headers: buildHeaders(token, { Prefer: 'resolution=merge-duplicates,return=representation' }),
+        body: JSON.stringify({
+          fecha: FECHA_SENTINEL_HORARIO_DIAS,
+          motivo: serializado,
+          creado_en: new Date().toISOString()
+        })
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo guardar el horario semanal.'));
+      return normalizarHorarioSemanal(horario);
     },
 
     async obtenerEstadoBarbero() {
@@ -1503,6 +1680,29 @@ export function limpiarColaPrioritaria() {
   } catch (_) {}
 }
 
+export async function sincronizarHorarioSemanalAsync() {
+  if (!esModoSupabase()) {
+    return obtenerHorarioSemanal();
+  }
+  try {
+    const remoto = await adaptador.obtenerHorarioSemanal();
+    if (remoto) {
+      return guardarHorarioSemanalLocal(remoto);
+    }
+  } catch (err) {
+    console.warn('No se pudo sincronizar horario semanal:', err.message);
+  }
+  return obtenerHorarioSemanal();
+}
+
+export async function guardarHorarioSemanalAsync(horario) {
+  const norm = normalizarHorarioSemanal(horario);
+  if (esModoSupabase()) {
+    await adaptador.guardarHorarioSemanal(norm);
+  }
+  return guardarHorarioSemanalLocal(norm);
+}
+
 export async function obtenerEstadoBarberoAsync() {
   if (!esModoSupabase()) {
     return leerEstadoBarberoLocal();
@@ -1821,14 +2021,15 @@ export function validarReserva(datos, { modoBarbero = false } = {}) {
   if (!RE_FECHA.test(fecha) || !RE_HORA.test(hora)) throw new Error('Fecha u hora con formato inválido.');
   const d = new Date(fecha + 'T00:00:00');
   if (Number.isNaN(d.getTime()) || formatearFechaISO(d) !== fecha) throw new Error('Fecha inexistente.');
-  if (!modoBarbero && !HORARIOS_CONFIG.diasLaborables.includes(d.getDay())) {
+  const horarioDia = obtenerHorarioDia(fecha);
+  if (!modoBarbero && (!HORARIOS_CONFIG.diasLaborables.includes(d.getDay()) || !horarioDia.activo)) {
     throw new Error('La barbería está cerrada ese día.');
   }
   if (!modoBarbero && estaDiaCerrado(fecha)) {
     throw new Error('La barbería no atiende en la fecha seleccionada (día cerrado).');
   }
-  if (!modoBarbero && !esHoraEnHorarioAtencion(hora)) {
-    throw new Error(`Horario fuera del horario de atención (${HORARIOS_CONFIG.apertura} a ${HORARIOS_CONFIG.cierreFlexible}).`);
+  if (!modoBarbero && !esHoraEnHorarioAtencion(hora, fecha)) {
+    throw new Error(`Horario fuera del horario de atención (${horarioDia.apertura} a ${horarioDia.cierre}).`);
   }
   const hoyISO = hoyLocalISO();
   const max = new Date();

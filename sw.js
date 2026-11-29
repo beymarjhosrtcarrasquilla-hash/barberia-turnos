@@ -1,4 +1,4 @@
-const CACHE_NAME = 'frankbarber-cache-v30';
+const CACHE_NAME = 'frankbarber-cache-v31';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS_TO_CACHE = [
   './comparador.html',
   './styles/main.css',
   './js/config.js',
+  './js/qr.js',
   './js/storage.js',
   './js/app.js',
   './js/barbero.js',

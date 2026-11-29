@@ -1,6 +1,9 @@
 import { SUPABASE_CONFIG } from './config.js';
+import { generarQRSvg } from './qr.js';
 import {
   NEGOCIO_CONFIG,
+  HORARIOS_CONFIG,
+  HORARIO_SEMANAL_DEFAULT,
   obtenerServiciosCatalogo,
   cargarServiciosAsync,
   guardarServicioBarberoAsync,
@@ -28,6 +31,12 @@ import {
   obtenerEstadoBarberoAsync,
   cambiarEstadoBarberoAsync,
   obtenerVentanaColaPrioritaria,
+  obtenerHorarioSemanal,
+  obtenerHorarioDia,
+  sincronizarHorarioSemanalAsync,
+  guardarHorarioSemanalAsync,
+  esHoraEnHorarioAtencion,
+  horaAMinutos,
   formatearFechaISO,
   hoyLocalISO,
   normalizarFecha,
@@ -171,6 +180,47 @@ document.addEventListener('DOMContentLoaded', () => {
   registrarServiceWorker();
 });
 
+async function copiarTextoAlPortapapeles(texto) {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(texto);
+    return;
+  }
+  const tmp = document.createElement('textarea');
+  tmp.value = texto;
+  tmp.setAttribute('readonly', '');
+  tmp.style.position = 'fixed';
+  tmp.style.opacity = '0';
+  document.body.appendChild(tmp);
+  tmp.focus();
+  tmp.select();
+  tmp.setSelectionRange(0, texto.length);
+  const copiado = document.execCommand('copy');
+  document.body.removeChild(tmp);
+  if (!copiado) throw new Error('execCommand copy failed');
+}
+
+async function compartirEnlacePortalClientes() {
+  const urlClientes = NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev';
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: `${NEGOCIO_CONFIG.nombre} • Agenda tu turno`,
+        text: `Reserva tu turno en línea en ${NEGOCIO_CONFIG.nombre}:`,
+        url: urlClientes
+      });
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+    }
+  }
+  try {
+    await copiarTextoAlPortapapeles(urlClientes);
+    mostrarToast('¡Link copiado! Pégalo en tu historia o chat', 'success');
+  } catch {
+    mostrarToast(`Copia este enlace: ${urlClientes}`, 'info');
+  }
+}
+
 function configurarCompartirClientes() {
   const urlClientes = NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev';
   const btnCopiar = document.getElementById('btnCopiarEnlace');
@@ -182,25 +232,7 @@ function configurarCompartirClientes() {
 
   btnCopiar.addEventListener('click', async () => {
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(urlClientes);
-      } else {
-        const tmp = document.createElement('textarea');
-        tmp.value = urlClientes;
-        tmp.setAttribute('readonly', '');
-        tmp.style.position = 'fixed';
-        tmp.style.opacity = '0';
-        document.body.appendChild(tmp);
-        tmp.focus();
-        tmp.select();
-        tmp.setSelectionRange(0, urlClientes.length);
-        const copiado = document.execCommand('copy');
-        document.body.removeChild(tmp);
-        if (!copiado) {
-          throw new Error('execCommand copy failed');
-        }
-      }
-
+      await copiarTextoAlPortapapeles(urlClientes);
       mostrarToast('¡Link copiado! Pégalo en tu historia o chat', 'success');
       btnCopiar.innerHTML = htmlCopiado;
       btnCopiar.classList.add('is-copied');
@@ -252,9 +284,13 @@ async function verificarAutenticacion() {
     actualizarCabeceraBarbero(true);
     if (fechaFiltroInput) fechaFiltroInput.value = estadoPanel.fechaActual;
     actualizarTextoFechaTitulo();
-    await cargarServiciosAsync({ incluirInactivos: true });
+    await Promise.all([
+      cargarServiciosAsync({ incluirInactivos: true }),
+      sincronizarHorarioSemanalAsync()
+    ]);
     poblarSelectServiciosManual();
     renderizarServiciosBarbero();
+    renderizarHorarioSemanalConfig();
     cargarDatosCuentaBarbero();
     await sincronizarEstadoBarberoPanel();
     await cargarTurnos();
@@ -453,11 +489,13 @@ function configurarEventosAuth() {
     });
   }
 
-  btnLogout.addEventListener('click', async () => {
-    await cerrarSesionBarberoSupabase();
-    verificarAutenticacion();
-    mostrarToast('Sesión cerrada.', 'info');
-  });
+  btnLogout.addEventListener('click', cerrarSesionPanel);
+}
+
+async function cerrarSesionPanel() {
+  await cerrarSesionBarberoSupabase();
+  verificarAutenticacion();
+  mostrarToast('Sesión cerrada.', 'info');
 }
 
 function aplicarAlcanceTurnos(nuevoAlcance) {
@@ -657,8 +695,28 @@ function configurarEventosAgenda() {
   }
 
   // Modal Turno Manual
+  const sincronizarLimiteHoraManual = (fecha) => {
+    if (!manualHoraInput) return;
+    const cfg = obtenerHorarioDia(fecha);
+    if (cfg && cfg.activo) {
+      manualHoraInput.min = cfg.apertura;
+      manualHoraInput.max = cfg.cierre;
+      if (manualHoraInput.value && (manualHoraInput.value < cfg.apertura || manualHoraInput.value > cfg.cierre)) {
+        manualHoraInput.value = cfg.apertura;
+      }
+    } else {
+      manualHoraInput.min = HORARIOS_CONFIG.apertura;
+      manualHoraInput.max = HORARIOS_CONFIG.cierreFlexible;
+    }
+  };
+
+  if (manualFechaInput) {
+    manualFechaInput.addEventListener('change', () => sincronizarLimiteHoraManual(manualFechaInput.value));
+  }
+
   btnNuevoTurnoManual.addEventListener('click', () => {
     manualFechaInput.value = estadoPanel.fechaActual;
+    sincronizarLimiteHoraManual(estadoPanel.fechaActual);
     modalManual.classList.add('active');
   });
 
@@ -674,6 +732,16 @@ function configurarEventosAgenda() {
     const fecha = manualFechaInput.value;
     const hora = manualHoraInput.value;
     const notas = document.getElementById('manualNotas').value.trim();
+
+    const cfgDia = obtenerHorarioDia(fecha);
+    if (!cfgDia.activo) {
+      mostrarToast('Ese día está marcado como cerrado en el horario semanal.', 'error');
+      return;
+    }
+    if (!esHoraEnHorarioAtencion(hora, fecha)) {
+      mostrarToast(`La hora debe estar dentro del horario configurado para ese día (${cfgDia.apertura} a ${cfgDia.cierre}).`, 'error');
+      return;
+    }
 
     try {
       await crearReservaManualBarberoAsync({
@@ -1282,18 +1350,25 @@ function renderizarListaTurnos(turnos) {
 function renderizarBloqueos(reservasDia = [], disp = { diaCerrado: false, horasBloqueadas: [] }) {
   if (!bloqueoGrid) return;
   const fecha = estadoPanel.fechaActual;
-  const diaCerrado = Boolean(disp.diaCerrado);
+  const cfgDia = obtenerHorarioDia(fecha);
+  const cerradoPorHorario = !cfgDia.activo;
+  const diaCerrado = Boolean(disp.diaCerrado) || cerradoPorHorario;
 
   if (btnCerrarDia) {
-    btnCerrarDia.dataset.cerrado = diaCerrado ? '1' : '0';
-    btnCerrarDia.textContent = diaCerrado ? 'Reabrir día' : 'Cerrar día completo';
-    btnCerrarDia.style.color = diaCerrado ? 'var(--success)' : 'var(--danger)';
-    btnCerrarDia.style.borderColor = diaCerrado ? 'var(--success)' : 'rgba(239, 68, 68, 0.35)';
+    btnCerrarDia.disabled = cerradoPorHorario;
+    btnCerrarDia.dataset.cerrado = disp.diaCerrado ? '1' : '0';
+    btnCerrarDia.textContent = disp.diaCerrado ? 'Reabrir día' : 'Cerrar día completo';
+    btnCerrarDia.style.color = disp.diaCerrado ? 'var(--success)' : 'var(--danger)';
+    btnCerrarDia.style.borderColor = disp.diaCerrado ? 'var(--success)' : 'rgba(239, 68, 68, 0.35)';
   }
   if (bloqueoSubtitulo) {
-    bloqueoSubtitulo.innerHTML = diaCerrado
-      ? 'Este día está marcado como <strong>Cerrado</strong>. Los clientes no verán horarios disponibles hasta que lo reabras.'
-      : 'Toca una hora para marcarla como <strong>No disponible</strong> (almuerzo, diligencia). Los clientes no la verán. Vuelve a tocarla para liberarla. Las horas con turno activo no se pueden bloquear.';
+    if (cerradoPorHorario) {
+      bloqueoSubtitulo.innerHTML = 'Este día está marcado como <strong>Cerrado</strong> en tu horario semanal (Mi Cuenta).';
+    } else if (disp.diaCerrado) {
+      bloqueoSubtitulo.innerHTML = 'Este día está marcado como <strong>Cerrado</strong>. Los clientes no verán horarios disponibles hasta que lo reabras.';
+    } else {
+      bloqueoSubtitulo.innerHTML = `Horario del día: <strong>${cfgDia.apertura} – ${cfgDia.cierre}</strong>. Toca una hora para marcarla como <strong>No disponible</strong>.`;
+    }
   }
   bloqueoGrid.style.opacity = diaCerrado ? '0.45' : '1';
   bloqueoGrid.style.pointerEvents = diaCerrado ? 'none' : 'auto';
@@ -1305,7 +1380,8 @@ function renderizarBloqueos(reservasDia = [], disp = { diaCerrado: false, horasB
   );
   const bloqueadas = new Set(disp.horasBloqueadas || []);
   bloqueoGrid.textContent = '';
-  generarSlotsDisponibles().forEach(hora => {
+  const slotsDia = generarSlotsDisponibles(HORARIOS_CONFIG.intervaloMinutos, fecha);
+  slotsDia.forEach(hora => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'slot-btn' + (bloqueadas.has(hora) ? ' bloqueado' : '');
@@ -1973,7 +2049,235 @@ async function cargarDatosCuentaBarbero() {
   actualizarUIWhatsappActivo();
 }
 
+const DIAS_SEMANA_UI = [
+  { dia: 1, nombre: 'Lunes' },
+  { dia: 2, nombre: 'Martes' },
+  { dia: 3, nombre: 'Miércoles' },
+  { dia: 4, nombre: 'Jueves' },
+  { dia: 5, nombre: 'Viernes' },
+  { dia: 6, nombre: 'Sábado' },
+  { dia: 0, nombre: 'Domingo' }
+];
+
+function generarOpcionesHoraSelect(desdeMin, hastaMin, valorSeleccionado) {
+  const opts = [];
+  for (let m = desdeMin; m <= hastaMin; m += 30) {
+    const hh = String(Math.floor(m / 60)).padStart(2, '0');
+    const mm = String(m % 60).padStart(2, '0');
+    const val = `${hh}:${mm}`;
+    const h12 = Math.floor(m / 60) > 12 ? Math.floor(m / 60) - 12 : Math.floor(m / 60);
+    const ampm = Math.floor(m / 60) >= 12 ? 'PM' : 'AM';
+    const label = `${val} (${h12}:${mm} ${ampm})`;
+    const sel = val === valorSeleccionado ? ' selected' : '';
+    opts.push(`<option value="${val}"${sel}>${label}</option>`);
+  }
+  return opts.join('');
+}
+
+function renderizarHorarioSemanalConfig(semanalOverride = null) {
+  const cont = document.getElementById('horarioSemanalLista');
+  if (!cont) return;
+  const semanal = semanalOverride || obtenerHorarioSemanal();
+  cont.innerHTML = DIAS_SEMANA_UI.map(({ dia, nombre }) => {
+    const cfg = semanal[dia] || HORARIO_SEMANAL_DEFAULT[dia];
+    const activo = Boolean(cfg.activo);
+    return `
+      <div class="horario-dia-row ${activo ? '' : 'is-cerrado'}" data-dia-row="${dia}">
+        <label class="horario-dia-toggle">
+          <input type="checkbox" class="horario-dia-activo" data-dia="${dia}" ${activo ? 'checked' : ''}>
+          <span>${nombre}</span>
+        </label>
+        ${activo ? `
+          <select class="form-select horario-dia-select horario-dia-apertura" data-dia="${dia}" aria-label="Apertura ${nombre}">
+            ${generarOpcionesHoraSelect(7 * 60, 12 * 60, cfg.apertura)}
+          </select>
+          <select class="form-select horario-dia-select horario-dia-cierre" data-dia="${dia}" aria-label="Cierre ${nombre}">
+            ${generarOpcionesHoraSelect(12 * 60, 20 * 60, cfg.cierre)}
+          </select>
+        ` : `
+          <span class="horario-dia-badge-off">Cerrado / Descanso</span>
+        `}
+      </div>
+    `;
+  }).join('');
+
+  if (cont.dataset.bound !== '1') {
+    cont.dataset.bound = '1';
+    cont.addEventListener('change', (e) => {
+      const chk = e.target.closest('.horario-dia-activo');
+      if (!chk) return;
+      const dia = Number(chk.dataset.dia);
+      const actual = leerHorarioSemanalFormulario();
+      actual[dia] = {
+        ...(actual[dia] || HORARIO_SEMANAL_DEFAULT[dia]),
+        activo: chk.checked
+      };
+      renderizarHorarioSemanalConfig(actual);
+    });
+  }
+}
+
+function leerHorarioSemanalFormulario() {
+  const actual = obtenerHorarioSemanal();
+  const cont = document.getElementById('horarioSemanalLista');
+  if (!cont) return actual;
+  for (const { dia } of DIAS_SEMANA_UI) {
+    const chk = cont.querySelector(`.horario-dia-activo[data-dia="${dia}"]`);
+    const ap = cont.querySelector(`.horario-dia-apertura[data-dia="${dia}"]`);
+    const ci = cont.querySelector(`.horario-dia-cierre[data-dia="${dia}"]`);
+    actual[dia] = {
+      activo: chk ? chk.checked : actual[dia].activo,
+      apertura: ap ? ap.value : actual[dia].apertura,
+      cierre: ci ? ci.value : actual[dia].cierre
+    };
+  }
+  return actual;
+}
+
+function abrirModalQrPortal() {
+  const modal = document.getElementById('modalQrPortal');
+  const wrap = document.getElementById('qrCanvasWrap');
+  const urlLabel = document.getElementById('qrPortalUrlLabel');
+  const urlClientes = NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev';
+  if (!modal || !wrap) return;
+  try {
+    wrap.innerHTML = generarQRSvg(urlClientes, { size: 220, margin: 4 });
+    if (urlLabel) urlLabel.textContent = urlClientes;
+    modal.classList.add('active');
+  } catch (err) {
+    mostrarToast(err?.message || 'No se pudo generar el código QR.', 'error');
+  }
+}
+
+function descargarQrComoPng() {
+  const svgEl = document.querySelector('#qrCanvasWrap svg');
+  if (!svgEl) return;
+  const svgText = new XMLSerializer().serializeToString(svgEl);
+  const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 600;
+    canvas.height = 600;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(url);
+    const pngUrl = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = pngUrl;
+    a.download = 'frankbarber-qr-reservas.png';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    mostrarToast('QR descargado en PNG.', 'success');
+  };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    mostrarToast('No se pudo exportar el QR.', 'error');
+  };
+  img.src = url;
+}
+
 function configurarEventosCuenta() {
+  const urlClientes = NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev';
+  const urlEl = document.getElementById('cuentaPortalUrlTexto');
+  if (urlEl) urlEl.textContent = urlClientes;
+
+  const btnCompartir = document.getElementById('btnCuentaCompartir');
+  if (btnCompartir) {
+    btnCompartir.addEventListener('click', compartirEnlacePortalClientes);
+  }
+
+  const btnWaLink = document.getElementById('btnCuentaWhatsappLink');
+  if (btnWaLink) {
+    btnWaLink.addEventListener('click', () => {
+      const texto = encodeURIComponent(`Reserva tu turno en ${NEGOCIO_CONFIG.nombre} aquí: ${urlClientes}`);
+      window.open(`https://wa.me/?text=${texto}`, '_blank', 'noopener,noreferrer');
+    });
+  }
+
+  const btnQr = document.getElementById('btnCuentaGenerarQr');
+  if (btnQr) {
+    btnQr.addEventListener('click', abrirModalQrPortal);
+  }
+
+  const modalQr = document.getElementById('modalQrPortal');
+  const btnCerrarQr = document.getElementById('btnCerrarModalQr');
+  if (btnCerrarQr && modalQr) {
+    btnCerrarQr.addEventListener('click', () => modalQr.classList.remove('active'));
+    modalQr.addEventListener('click', (e) => {
+      if (e.target === modalQr) modalQr.classList.remove('active');
+    });
+  }
+
+  const btnCopiarQr = document.getElementById('btnCopiarDesdeQr');
+  if (btnCopiarQr) {
+    btnCopiarQr.addEventListener('click', async () => {
+      try {
+        await copiarTextoAlPortapapeles(urlClientes);
+        mostrarToast('Enlace de reservas copiado.', 'success');
+      } catch {
+        mostrarToast(`Copia este enlace: ${urlClientes}`, 'info');
+      }
+    });
+  }
+
+  const btnDescargarQr = document.getElementById('btnDescargarQr');
+  if (btnDescargarQr) {
+    btnDescargarQr.addEventListener('click', descargarQrComoPng);
+  }
+
+  const btnCuentaLogout = document.getElementById('btnCuentaLogout');
+  if (btnCuentaLogout) {
+    btnCuentaLogout.addEventListener('click', cerrarSesionPanel);
+  }
+
+  const formHorario = document.getElementById('formHorarioSemanal');
+  if (formHorario) {
+    formHorario.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnGuardarHorarioSemanal');
+      const nuevo = leerHorarioSemanalFormulario();
+      for (const { dia, nombre } of DIAS_SEMANA_UI) {
+        if (nuevo[dia].activo && horaAMinutos(nuevo[dia].cierre) <= horaAMinutos(nuevo[dia].apertura)) {
+          mostrarToast(`En ${nombre}, la hora de cierre debe ser mayor a la de apertura.`, 'error');
+          return;
+        }
+      }
+      if (btn) btn.disabled = true;
+      try {
+        await guardarHorarioSemanalAsync(nuevo);
+        renderizarHorarioSemanalConfig();
+        await cargarTurnos();
+        mostrarToast('Horario semanal guardado y sincronizado.', 'success');
+      } catch (err) {
+        mostrarToast(err?.message || 'No se pudo guardar el horario semanal.', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
+  const btnRestaurarHorario = document.getElementById('btnRestaurarHorarioBase');
+  if (btnRestaurarHorario) {
+    btnRestaurarHorario.addEventListener('click', async () => {
+      btnRestaurarHorario.disabled = true;
+      try {
+        await guardarHorarioSemanalAsync(HORARIO_SEMANAL_DEFAULT);
+        renderizarHorarioSemanalConfig();
+        await cargarTurnos();
+        mostrarToast('Horario base (09:00–20:00) restaurado.', 'info');
+      } catch (err) {
+        mostrarToast(err?.message || 'No se pudo restaurar el horario base.', 'error');
+      } finally {
+        btnRestaurarHorario.disabled = false;
+      }
+    });
+  }
+
   const form = document.getElementById('formCuentaBarbero');
   if (form) {
     form.addEventListener('submit', async (e) => {
@@ -2039,20 +2343,30 @@ function esTurnoColaPrioritaria(reserva) {
 function aplicarEstadoBarberoBtnUI(activo, desde = null) {
   estadoBarberoActivo = Boolean(activo);
   estadoBarberoDesde = desde || null;
-  const btn = document.getElementById('btnEstadoBarbero');
-  if (!btn) return;
-  const label = btn.querySelector('.status-label');
-  btn.classList.remove('is-activo', 'is-inactivo');
-  if (estadoBarberoActivo) {
-    btn.classList.add('is-activo');
-    btn.setAttribute('aria-pressed', 'true');
-    btn.title = 'Estás Activo (recibiendo alertas). Toca para pasar a Inactivo.';
-    if (label) label.textContent = 'Activo';
-  } else {
-    btn.classList.add('is-inactivo');
-    btn.setAttribute('aria-pressed', 'false');
-    btn.title = 'Estás Inactivo (alertas silenciadas). Toca para volver a Activo.';
-    if (label) label.textContent = 'Inactivo';
+  const botones = [
+    document.getElementById('btnEstadoBarbero'),
+    document.getElementById('btnCuentaEstadoBarbero')
+  ].filter(Boolean);
+  botones.forEach((btn) => {
+    const label = btn.querySelector('.status-label');
+    btn.classList.remove('is-activo', 'is-inactivo');
+    if (estadoBarberoActivo) {
+      btn.classList.add('is-activo');
+      btn.setAttribute('aria-pressed', 'true');
+      btn.title = 'Estás Activo (recibiendo alertas). Toca para pasar a Inactivo.';
+      if (label) label.textContent = 'Activo';
+    } else {
+      btn.classList.add('is-inactivo');
+      btn.setAttribute('aria-pressed', 'false');
+      btn.title = 'Estás Inactivo (alertas silenciadas). Toca para volver a Activo.';
+      if (label) label.textContent = 'Inactivo';
+    }
+  });
+  const descEl = document.getElementById('cuentaEstadoDesc');
+  if (descEl) {
+    descEl.textContent = estadoBarberoActivo
+      ? 'Activo: recibiendo turnos y alertas normalmente.'
+      : 'Inactivo: alertas silenciadas; los nuevos turnos quedan en cola prioritaria.';
   }
 }
 
@@ -2066,12 +2380,15 @@ async function sincronizarEstadoBarberoPanel() {
 }
 
 function configurarNotificacionesBarbero() {
-  const btn = document.getElementById('btnEstadoBarbero');
-  if (!btn || btn.dataset.bound === '1') return;
-  btn.dataset.bound = '1';
-  btn.addEventListener('click', async () => {
+  const botones = [
+    document.getElementById('btnEstadoBarbero'),
+    document.getElementById('btnCuentaEstadoBarbero')
+  ].filter(Boolean);
+  if (botones.length === 0) return;
+
+  const alternar = async () => {
     const siguiente = !estadoBarberoActivo;
-    btn.disabled = true;
+    botones.forEach((b) => { b.disabled = true; });
     try {
       const res = await cambiarEstadoBarberoAsync(siguiente);
       aplicarEstadoBarberoBtnUI(res?.activo !== false, res?.desde || null);
@@ -2088,8 +2405,14 @@ function configurarNotificacionesBarbero() {
     } catch (err) {
       mostrarToast(err?.message || 'No se pudo cambiar tu estado de disponibilidad.', 'error');
     } finally {
-      btn.disabled = false;
+      botones.forEach((b) => { b.disabled = false; });
     }
+  };
+
+  botones.forEach((btn) => {
+    if (btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', alternar);
   });
 }
 
