@@ -2517,6 +2517,54 @@ function configurarEventosCuenta() {
     btnCuentaLogout.addEventListener('click', cerrarSesionPanel);
   }
 
+  const vincularModalCuenta = (modalId, closeIds, onOpen) => {
+    const modal = document.getElementById(modalId);
+    if (!modal) return { abrir: () => {}, cerrar: () => {} };
+    const abrir = () => {
+      if (typeof onOpen === 'function') onOpen();
+      modal.classList.add('active');
+    };
+    const cerrar = () => modal.classList.remove('active');
+    closeIds.forEach((id) => {
+      document.getElementById(id)?.addEventListener('click', cerrar);
+    });
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) cerrar();
+    });
+    return { abrir, cerrar, modal };
+  };
+
+  const modalDatosCtrl = vincularModalCuenta(
+    'modalDatosSeguridad',
+    ['btnCerrarModalDatosSeguridad', 'btnCancelarModalDatosSeguridad'],
+    () => {
+      const passEl = document.getElementById('cuentaPasswordNueva');
+      if (passEl) {
+        passEl.value = '';
+        if (passEl.type !== 'password') {
+          document.getElementById('btnToggleCuentaPassword')?.click();
+        }
+      }
+      cargarDatosCuentaBarbero().catch(() => {});
+    }
+  );
+  document.getElementById('btnAbrirModalDatosSeguridad')?.addEventListener('click', modalDatosCtrl.abrir);
+
+  const modalHorarioCtrl = vincularModalCuenta(
+    'modalHorarioSemanal',
+    ['btnCerrarModalHorarioSemanal', 'btnCancelarModalHorarioSemanal'],
+    () => {
+      renderizarHorarioSemanalConfig();
+    }
+  );
+  document.getElementById('btnAbrirModalHorarioSemanal')?.addEventListener('click', modalHorarioCtrl.abrir);
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (modalDatosCtrl.modal?.classList.contains('active')) modalDatosCtrl.cerrar();
+    if (modalHorarioCtrl.modal?.classList.contains('active')) modalHorarioCtrl.cerrar();
+  });
+
   const formHorario = document.getElementById('formHorarioSemanal');
   if (formHorario) {
     formHorario.addEventListener('submit', async (e) => {
@@ -2534,6 +2582,7 @@ function configurarEventosCuenta() {
         await guardarHorarioSemanalAsync(nuevo);
         renderizarHorarioSemanalConfig();
         await cargarTurnos();
+        modalHorarioCtrl.cerrar();
         mostrarToast('Horario semanal guardado y sincronizado.', 'success');
       } catch (err) {
         mostrarToast(err?.message || 'No se pudo guardar el horario semanal.', 'error');
@@ -2579,6 +2628,7 @@ function configurarEventosCuenta() {
         const passEl = document.getElementById('cuentaPasswordNueva');
         if (passEl) passEl.value = '';
         actualizarCabeceraBarbero(true);
+        modalDatosCtrl.cerrar();
         mostrarToast('Cuenta y seguridad actualizadas.', 'success');
       } catch (err) {
         mostrarToast(err.message || 'No se pudieron guardar los cambios.', 'error');
