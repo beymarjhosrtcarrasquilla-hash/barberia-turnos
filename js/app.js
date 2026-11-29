@@ -1,7 +1,10 @@
 import {
   NEGOCIO_CONFIG,
-  SERVICIOS,
   HORARIOS_CONFIG,
+  obtenerServiciosCatalogo,
+  cargarServiciosAsync,
+  calcularDistanciaKm,
+  calcularRecargoDomicilio,
   generarSlotsDisponibles,
   esHoraEnHorarioAtencion,
   horaAMinutos,
@@ -12,6 +15,7 @@ import {
   consultarReservaClienteAsync,
   cancelarReservaClienteAsync,
   formatearFechaISO,
+  hoyLocalISO,
   formatearCOP,
   escaparHTML,
   inicializarContactoNegocio,
@@ -23,7 +27,12 @@ const estadoReserva = {
   servicioSeleccionado: null,
   fechaSeleccionada: null,
   horaSeleccionada: null,
-  duracionSeleccionada: 30
+  horaOcupadaSeleccionada: null,
+  duracionSeleccionada: 30,
+  modalidad: 'barberia',
+  domicilioDireccion: '',
+  domicilioDistanciaKm: 0.5,
+  domicilioRecargo: 0
 };
 
 // Elementos DOM
@@ -43,7 +52,22 @@ const btnSubmit = document.getElementById('btnSubmit');
 const summaryServicio = document.getElementById('summaryServicio');
 const summaryFecha = document.getElementById('summaryFecha');
 const summaryHora = document.getElementById('summaryHora');
+const summaryDomicilioWrap = document.getElementById('summaryDomicilioWrap');
+const summaryDomicilio = document.getElementById('summaryDomicilio');
 const summaryPrecio = document.getElementById('summaryPrecio');
+
+// Domicilio progresivo
+const btnModBarberia = document.getElementById('btnModBarberia');
+const btnModDomicilio = document.getElementById('btnModDomicilio');
+const domicilioPanel = document.getElementById('domicilioPanel');
+const domicilioDireccionInput = document.getElementById('domicilioDireccion');
+const domicilioDistanciaInput = document.getElementById('domicilioDistanciaInput');
+const domicilioDistanciaLabel = document.getElementById('domicilioDistanciaLabel');
+const domicilioTarifaInfo = document.getElementById('domicilioTarifaInfo');
+const btnUsarMiUbicacion = document.getElementById('btnUsarMiUbicacion');
+let mapaLeaflet = null;
+let marcadorCliente = null;
+let leafletCargando = false;
 
 // Modal de confirmación
 const confirmacionModal = document.getElementById('confirmacionModal');
@@ -65,16 +89,22 @@ const consultaResultado = document.getElementById('consultaResultado');
 /**
  * Inicialización de la aplicación
  */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   renderizarServicios();
   inicializarContactoNegocio();
   configurarCompartirWhatsApp();
   inicializarSelectorFecha();
   configurarConsultaCita();
+  configurarDomicilioProgresivo();
   configurarEventosFormulario();
   inicializarModalSoporte({ defaultOrigen: 'cliente', onToast: mostrarToast });
   actualizarResumen();
   registrarServiceWorker();
+
+  // Sincronizar servicios reales desde Supabase en segundo plano
+  await cargarServiciosAsync({ incluirInactivos: false });
+  renderizarServicios();
+  actualizarResumen();
 });
 
 /**
@@ -158,10 +188,34 @@ function configurarConsultaCita() {
  * Renderiza el catálogo de servicios
  */
 function renderizarServicios() {
+  const servicios = obtenerServiciosCatalogo({ incluirInactivos: false });
+  const idActual = estadoReserva.servicioSeleccionado?.id;
   serviciosContainer.innerHTML = '';
-  SERVICIOS.forEach((servicio, index) => {
+
+  if (servicios.length === 0) {
+    serviciosContainer.innerHTML = '<p style="color: var(--text-muted);">No hay servicios activos en este momento.</p>';
+    estadoReserva.servicioSeleccionado = null;
+    return;
+  }
+
+  let seleccionado = servicios.find((s) => s.id === idActual) || servicios[0];
+  estadoReserva.servicioSeleccionado = seleccionado;
+  estadoReserva.duracionSeleccionada = seleccionado.duracionMinutos || 30;
+  if (duracionSelect) {
+    const val = String(estadoReserva.duracionSeleccionada);
+    if (!Array.from(duracionSelect.options).some((o) => o.value === val)) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = `${val} min`;
+      duracionSelect.appendChild(opt);
+    }
+    duracionSelect.value = val;
+  }
+
+  servicios.forEach((servicio) => {
+    const esSel = servicio.id === seleccionado.id;
     const card = document.createElement('div');
-    card.className = 'service-card' + (index === 0 ? ' selected' : '');
+    card.className = 'service-card' + (esSel ? ' selected' : '');
     card.setAttribute('role', 'button');
     card.setAttribute('tabindex', '0');
     card.dataset.id = servicio.id;
@@ -169,7 +223,7 @@ function renderizarServicios() {
     card.innerHTML = `
       <div class="service-top">
         <h3 class="service-title">${escaparHTML(servicio.nombre)}</h3>
-        <p class="service-desc">${escaparHTML(servicio.descripcion)}</p>
+        <p class="service-desc">${escaparHTML(servicio.descripcion || '')}</p>
       </div>
       <div class="service-bottom">
         <div class="service-duration">${escaparHTML(servicio.duracionMinutos)} min</div>
@@ -179,10 +233,6 @@ function renderizarServicios() {
 
     card.addEventListener('click', () => seleccionarServicio(servicio, card));
     serviciosContainer.appendChild(card);
-
-    if (index === 0) {
-      estadoReserva.servicioSeleccionado = servicio;
-    }
   });
 }
 
@@ -197,31 +247,40 @@ function seleccionarServicio(servicio, cardElement) {
   actualizarResumen();
 }
 
+function obtenerFechaInicialValida() {
+  let iso = hoyLocalISO();
+  const d = new Date(`${iso}T12:00:00`);
+  if (d.getDay() === 0) {
+    d.setDate(d.getDate() + 1);
+    iso = formatearFechaISO(d);
+  }
+  return iso;
+}
+
 /**
  * Inicializa el campo de fecha restringiendo fechas pasadas y domingos
  */
 function inicializarSelectorFecha() {
-  const hoy = new Date();
-  // Si hoy es domingo (0), saltar al lunes
-  if (hoy.getDay() === 0) {
-    hoy.setDate(hoy.getDate() + 1);
-  }
-  const hoyISO = formatearFechaISO(hoy);
-  fechaInput.min = hoyISO;
-  fechaInput.value = hoyISO;
-  estadoReserva.fechaSeleccionada = hoyISO;
+  const sincronizarRangoYFecha = (forzarHoy = false) => {
+    const hoyValido = obtenerFechaInicialValida();
+    fechaInput.min = hoyLocalISO();
 
-  // Fecha máxima: 30 días adelante
-  const maxDate = new Date();
-  maxDate.setDate(maxDate.getDate() + 30);
-  fechaInput.max = formatearFechaISO(maxDate);
+    const maxDate = new Date(`${hoyLocalISO()}T12:00:00`);
+    maxDate.setDate(maxDate.getDate() + 30);
+    fechaInput.max = formatearFechaISO(maxDate);
+
+    if (forzarHoy || !fechaInput.value || fechaInput.value < fechaInput.min) {
+      fechaInput.value = hoyValido;
+      estadoReserva.fechaSeleccionada = hoyValido;
+    }
+  };
+
+  sincronizarRangoYFecha(true);
 
   fechaInput.addEventListener('change', (e) => {
     const fechaElegida = new Date(e.target.value + 'T00:00:00');
-    // Si el usuario elige un domingo
     if (fechaElegida.getDay() === 0) {
       mostrarToast('Los domingos la barbería permanece cerrada. Por favor elige de lunes a sábado.', 'error');
-      // Mover al siguiente lunes
       fechaElegida.setDate(fechaElegida.getDate() + 1);
       const nuevaFecha = formatearFechaISO(fechaElegida);
       fechaInput.value = nuevaFecha;
@@ -230,8 +289,24 @@ function inicializarSelectorFecha() {
       estadoReserva.fechaSeleccionada = e.target.value;
     }
     estadoReserva.horaSeleccionada = null;
+    estadoReserva.horaOcupadaSeleccionada = null;
     renderizarSlotsHorarios();
     actualizarResumen();
+  });
+
+  // Si cambia el día mientras la pestaña está abierta, actualizar fecha mínima y activa
+  const verificarCambioDia = () => {
+    const minAnterior = fechaInput.min;
+    const hoyActual = hoyLocalISO();
+    if (minAnterior && minAnterior !== hoyActual) {
+      sincronizarRangoYFecha(estadoReserva.fechaSeleccionada < hoyActual);
+      renderizarSlotsHorarios();
+      actualizarResumen();
+    }
+  };
+  window.addEventListener('focus', verificarCambioDia);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') verificarCambioDia();
   });
 
   renderizarSlotsHorarios();
@@ -290,7 +365,7 @@ async function renderizarSlotsHorarios() {
 
   // Si la fecha seleccionada es hoy, bloquear horas que ya pasaron
   const ahora = new Date();
-  const hoyISO = formatearFechaISO(ahora);
+  const hoyISO = hoyLocalISO(ahora);
   const horaActualMinutos = ahora.getHours() * 60 + ahora.getMinutes();
 
   let primerDisponible = null;
@@ -307,35 +382,42 @@ async function renderizarSlotsHorarios() {
     const esOcupado = tramoCubierto ? tramoCubierto.tipo === 'ocupado' : horasOcupadas.includes(hora);
     const esPasado = (fecha === hoyISO && slotMinutos <= horaActualMinutos);
 
-    if (esBloqueado || esOcupado || esPasado) {
+    if (esPasado) {
       btn.disabled = true;
-      if (esBloqueado) {
-        btn.classList.add('bloqueado');
-        btn.title = tramoCubierto
-          ? `Bloqueado por el barbero (${tramoCubierto.hora} – ${tramoCubierto.fin}, ${tramoCubierto.duracionMinutos} min)`
-          : 'Horario bloqueado por el barbero';
-      } else if (esOcupado) {
-        btn.title = tramoCubierto
-          ? `Ocupado (${tramoCubierto.hora} – ${tramoCubierto.fin}, ${tramoCubierto.duracionMinutos} min)`
-          : 'Horario ocupado';
-      } else {
-        btn.title = 'Horario ya transcurrido';
+      btn.title = 'Horario ya transcurrido';
+    } else if (esBloqueado || esOcupado) {
+      btn.classList.add(esBloqueado ? 'bloqueado' : 'is-ocupado');
+      btn.setAttribute('aria-disabled', 'true');
+      btn.title = 'Esta hora ya está ocupada';
+      if (estadoReserva.horaOcupadaSeleccionada === hora) {
+        btn.classList.add('selected-busy');
       }
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected', 'selected-busy'));
+        btn.classList.add('selected-busy');
+        estadoReserva.horaSeleccionada = null;
+        estadoReserva.horaOcupadaSeleccionada = hora;
+        if (horaFlexibleInput) horaFlexibleInput.value = hora;
+        mostrarToast('Esta hora ya está ocupada', 'error');
+        renderizarResumenDisponibilidad();
+        actualizarResumen();
+      });
     } else {
       if (!primerDisponible && !estadoReserva.horaSeleccionada) {
         primerDisponible = hora;
       }
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
+        document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected', 'selected-busy'));
         btn.classList.add('selected');
         estadoReserva.horaSeleccionada = hora;
+        estadoReserva.horaOcupadaSeleccionada = null;
         if (horaFlexibleInput) horaFlexibleInput.value = hora;
         renderizarResumenDisponibilidad();
         actualizarResumen();
       });
     }
 
-    if (estadoReserva.horaSeleccionada === hora && !btn.disabled) {
+    if (estadoReserva.horaSeleccionada === hora && !esPasado && !esBloqueado && !esOcupado) {
       btn.classList.add('selected');
     }
 
@@ -453,21 +535,29 @@ function renderizarLineaJornada(tramos) {
 }
 
 function renderizarEstadoHoraConsultada(tramos) {
+  if (estadoReserva.horaOcupadaSeleccionada) {
+    const h = estadoReserva.horaOcupadaSeleccionada;
+    const conflicto = buscarConflictoHorario(h, estadoReserva.duracionSeleccionada, tramos);
+    const libreTxt = conflicto?.libreDesde ? ` Libre desde las <strong>${escaparHTML(conflicto.libreDesde)}</strong>.` : '';
+    return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ <strong>Esta hora ya está ocupada</strong> (${escaparHTML(h)}).${libreTxt}</div>`;
+  }
   const horaConsultada = estadoReserva.horaSeleccionada || String(horaFlexibleInput?.value || '').slice(0, 5);
   const dur = Number(estadoReserva.duracionSeleccionada) || 30;
-  if (!horaConsultada || !esHoraEnHorarioAtencion(horaConsultada)) {
+  if (!horaConsultada) {
     return '<div class="disp-tip">Selecciona un bloque o escribe tu hora flexible entre 09:00 y 20:00.</div>';
+  }
+  if (!esHoraEnHorarioAtencion(horaConsultada)) {
+    return '<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ Elige una hora entre 09:00 y 20:00 (9:00 AM – 8:00 PM).</div>';
   }
 
   const finConsultado = sumarMinutosAHora(horaConsultada, dur);
   const conflicto = buscarConflictoHorario(horaConsultada, dur, tramos);
   if (conflicto) {
     const { tramo, libreDesde, tipo } = conflicto;
-    const motivo = tramo.tipo === 'bloqueado' ? 'bloqueo del barbero' : 'turno ocupado';
-    const detalle = tipo === 'dentro'
-      ? `<strong>${escaparHTML(horaConsultada)}</strong> cae dentro de un ${motivo} (<strong>${escaparHTML(tramo.hora)} – ${escaparHTML(tramo.fin)}</strong>, ${tramo.duracionMinutos} min).`
-      : `<strong>${escaparHTML(horaConsultada)} – ${escaparHTML(finConsultado)}</strong> (${dur} min) se cruza con un ${motivo} (<strong>${escaparHTML(tramo.hora)} – ${escaparHTML(tramo.fin)}</strong>).`;
-    return `<div class="disponibilidad-consulta-estado is-warn">⚠️ ${detalle} Barbero libre desde las <strong>${escaparHTML(libreDesde)}</strong>.</div>`;
+    if (tipo === 'dentro') {
+      return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ <strong>Esta hora ya está ocupada</strong> (${escaparHTML(tramo.hora)} – ${escaparHTML(tramo.fin)}). Libre desde las <strong>${escaparHTML(libreDesde)}</strong>.</div>`;
+    }
+    return `<div class="disponibilidad-consulta-estado is-warn">⚠️ <strong>${escaparHTML(horaConsultada)} – ${escaparHTML(finConsultado)}</strong> (${dur} min) se cruza con un tramo ocupado (<strong>${escaparHTML(tramo.hora)} – ${escaparHTML(tramo.fin)}</strong>). Barbero libre desde las <strong>${escaparHTML(libreDesde)}</strong>.</div>`;
   }
 
   return `<div class="disponibilidad-consulta-estado is-ok">✅ <strong>${escaparHTML(horaConsultada)} – ${escaparHTML(finConsultado)}</strong> (${dur} min) está disponible.</div>`;
@@ -556,16 +646,169 @@ function renderizarResumenDisponibilidad() {
   }
 }
 
+function actualizarDomicilioUI(distanciaKm) {
+  const km = Math.max(0.2, Math.min(15, Math.round((Number(distanciaKm) || 0.5) * 10) / 10));
+  estadoReserva.domicilioDistanciaKm = km;
+  estadoReserva.domicilioRecargo = estadoReserva.modalidad === 'domicilio' ? calcularRecargoDomicilio(km) : 0;
+  if (domicilioDistanciaInput) domicilioDistanciaInput.value = String(km);
+  if (domicilioDistanciaLabel) domicilioDistanciaLabel.textContent = `${km.toFixed(1)} km`;
+  if (domicilioTarifaInfo) {
+    const kmExtra = Math.max(0, Math.ceil(Math.max(0, km - 1)));
+    const recargo = calcularRecargoDomicilio(km);
+    domicilioTarifaInfo.innerHTML = kmExtra === 0
+      ? `Dentro del barrio (0–1 km): <strong>${formatearCOP(recargo)}</strong> fijos.`
+      : `Base barrio ($5.000) + ${kmExtra} km extra (${formatearCOP(kmExtra * 5000)}) = <strong>${formatearCOP(recargo)}</strong>.`;
+  }
+  actualizarResumen();
+}
+
+function cargarLeafletYMapa() {
+  const mapEl = document.getElementById('domicilioMap');
+  if (!mapEl) return;
+  if (mapaLeaflet) {
+    setTimeout(() => mapaLeaflet.invalidateSize(), 120);
+    return;
+  }
+  if (leafletCargando) return;
+  leafletCargando = true;
+
+  const inicializar = () => {
+    const L = window.L;
+    if (!L || !mapEl) return;
+    const base = NEGOCIO_CONFIG.coordenadasBase || { lat: 3.4495, lng: -76.5070 };
+    mapaLeaflet = L.map(mapEl, { zoomControl: true }).setView([base.lat, base.lng], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(mapaLeaflet);
+
+    L.circleMarker([base.lat, base.lng], {
+      radius: 8,
+      color: '#d4af37',
+      fillColor: '#d4af37',
+      fillOpacity: 0.9
+    }).addTo(mapaLeaflet).bindPopup('<b>Frank Barber</b><br>Base (La Nueva Base, Cali)').openPopup();
+
+    const moverPin = (lat, lng) => {
+      if (!marcadorCliente) {
+        marcadorCliente = L.marker([lat, lng], { draggable: true }).addTo(mapaLeaflet);
+        marcadorCliente.on('dragend', () => {
+          const pos = marcadorCliente.getLatLng();
+          const dist = calcularDistanciaKm(base.lat, base.lng, pos.lat, pos.lng);
+          actualizarDomicilioUI(Math.max(0.2, dist));
+        });
+      } else {
+        marcadorCliente.setLatLng([lat, lng]);
+      }
+      const dist = calcularDistanciaKm(base.lat, base.lng, lat, lng);
+      actualizarDomicilioUI(Math.max(0.2, dist));
+    };
+
+    mapaLeaflet.on('click', (e) => {
+      moverPin(e.latlng.lat, e.latlng.lng);
+    });
+
+    if (btnUsarMiUbicacion) {
+      btnUsarMiUbicacion.onclick = () => {
+        if (!navigator.geolocation) {
+          mostrarToast('Tu navegador no permite geolocalización.', 'error');
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const { latitude, longitude } = pos.coords;
+            mapaLeaflet.setView([latitude, longitude], 15);
+            moverPin(latitude, longitude);
+          },
+          () => mostrarToast('No pudimos obtener tu ubicación. Toca el mapa para marcarla.', 'error'),
+          { enableHighAccuracy: true, timeout: 8000 }
+        );
+      };
+    }
+  };
+
+  if (window.L) {
+    leafletCargando = false;
+    inicializar();
+    return;
+  }
+
+  if (!document.getElementById('leaflet-css')) {
+    const link = document.createElement('link');
+    link.id = 'leaflet-css';
+    link.rel = 'stylesheet';
+    link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+    document.head.appendChild(link);
+  }
+  const script = document.createElement('script');
+  script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+  script.onload = () => {
+    leafletCargando = false;
+    inicializar();
+  };
+  script.onerror = () => {
+    leafletCargando = false;
+    mapEl.innerHTML = '<div style="padding:14px;font-size:0.82rem;color:var(--text-muted);">Mapa no disponible sin conexión. Usa el control de distancia abajo.</div>';
+  };
+  document.head.appendChild(script);
+}
+
+function configurarDomicilioProgresivo() {
+  const activarModalidad = (mod) => {
+    estadoReserva.modalidad = mod === 'domicilio' ? 'domicilio' : 'barberia';
+    if (btnModBarberia) btnModBarberia.classList.toggle('active', estadoReserva.modalidad === 'barberia');
+    if (btnModDomicilio) btnModDomicilio.classList.toggle('active', estadoReserva.modalidad === 'domicilio');
+    if (domicilioPanel) domicilioPanel.hidden = estadoReserva.modalidad !== 'domicilio';
+    if (domicilioDireccionInput) domicilioDireccionInput.required = estadoReserva.modalidad === 'domicilio';
+
+    if (estadoReserva.modalidad === 'domicilio') {
+      actualizarDomicilioUI(estadoReserva.domicilioDistanciaKm || 0.5);
+      cargarLeafletYMapa();
+    } else {
+      estadoReserva.domicilioRecargo = 0;
+      actualizarResumen();
+    }
+  };
+
+  if (btnModBarberia) btnModBarberia.addEventListener('click', () => activarModalidad('barberia'));
+  if (btnModDomicilio) btnModDomicilio.addEventListener('click', () => activarModalidad('domicilio'));
+  if (domicilioDistanciaInput) {
+    domicilioDistanciaInput.addEventListener('input', (e) => {
+      actualizarDomicilioUI(e.target.value);
+    });
+  }
+  if (domicilioDireccionInput) {
+    domicilioDireccionInput.addEventListener('input', (e) => {
+      estadoReserva.domicilioDireccion = e.target.value.trim();
+    });
+  }
+}
+
 /**
  * Actualiza la barra inferior de resumen en vivo
  */
 function actualizarResumen() {
+  const precioServicio = estadoReserva.servicioSeleccionado ? Number(estadoReserva.servicioSeleccionado.precio) || 0 : 0;
+  const recargoDomicilio = estadoReserva.modalidad === 'domicilio'
+    ? calcularRecargoDomicilio(estadoReserva.domicilioDistanciaKm || 0.5)
+    : 0;
+  estadoReserva.domicilioRecargo = recargoDomicilio;
+  const total = precioServicio + recargoDomicilio;
+
   if (estadoReserva.servicioSeleccionado) {
     summaryServicio.textContent = estadoReserva.servicioSeleccionado.nombre;
-    summaryPrecio.textContent = formatearCOP(estadoReserva.servicioSeleccionado.precio);
   } else {
     summaryServicio.textContent = 'Ninguno seleccionado';
-    summaryPrecio.textContent = formatearCOP(0);
+  }
+  summaryPrecio.textContent = formatearCOP(total);
+
+  if (summaryDomicilioWrap && summaryDomicilio) {
+    if (estadoReserva.modalidad === 'domicilio') {
+      summaryDomicilioWrap.style.display = 'flex';
+      summaryDomicilio.textContent = `${formatearCOP(recargoDomicilio)} (${(estadoReserva.domicilioDistanciaKm || 0.5).toFixed(1)} km)`;
+    } else {
+      summaryDomicilioWrap.style.display = 'none';
+    }
   }
 
   if (estadoReserva.fechaSeleccionada) {
@@ -575,12 +818,21 @@ function actualizarResumen() {
     summaryFecha.textContent = 'Seleccionar fecha';
   }
 
-  summaryHora.textContent = estadoReserva.horaSeleccionada
-    ? `${estadoReserva.horaSeleccionada} h · ${estadoReserva.duracionSeleccionada} min`
-    : 'Seleccionar horario';
+  if (estadoReserva.horaOcupadaSeleccionada) {
+    summaryHora.textContent = `Hora ocupada (${estadoReserva.horaOcupadaSeleccionada})`;
+    summaryHora.classList.add('is-busy-text');
+  } else {
+    summaryHora.classList.remove('is-busy-text');
+    summaryHora.textContent = estadoReserva.horaSeleccionada
+      ? `${estadoReserva.horaSeleccionada} h · ${estadoReserva.duracionSeleccionada} min`
+      : 'Seleccionar horario';
+  }
 
   // Habilitar o deshabilitar botón de confirmar
-  const completo = estadoReserva.servicioSeleccionado && estadoReserva.fechaSeleccionada && estadoReserva.horaSeleccionada;
+  const completo = estadoReserva.servicioSeleccionado
+    && estadoReserva.fechaSeleccionada
+    && estadoReserva.horaSeleccionada
+    && !estadoReserva.horaOcupadaSeleccionada;
   btnSubmit.disabled = !completo;
 }
 
@@ -606,33 +858,42 @@ function configurarEventosFormulario() {
         return;
       }
       if (!esHoraEnHorarioAtencion(hora)) {
-        mostrarToast('Elige una hora entre 09:00 y 20:00.', 'error');
+        mostrarToast('Elige una hora entre 09:00 y 20:00 (9:00 AM – 8:00 PM).', 'error');
         estadoReserva.horaSeleccionada = null;
+        estadoReserva.horaOcupadaSeleccionada = null;
         renderizarResumenDisponibilidad();
         actualizarResumen();
         return;
       }
       const conflicto = buscarConflictoHorario(hora, estadoReserva.duracionSeleccionada);
       if (conflicto && conflicto.tipo === 'dentro') {
-        mostrarToast(`Esa hora cae en un tramo no disponible (${conflicto.tramo.hora} – ${conflicto.tramo.fin}). Libre desde las ${conflicto.libreDesde}.`, 'error');
+        mostrarToast('Esta hora ya está ocupada', 'error');
         estadoReserva.horaSeleccionada = null;
+        estadoReserva.horaOcupadaSeleccionada = hora;
+        document.querySelectorAll('.slot-btn').forEach(b => {
+          b.classList.remove('selected');
+          b.classList.toggle('selected-busy', b.textContent === hora);
+        });
         renderizarResumenDisponibilidad();
         actualizarResumen();
         return;
       }
       const ahora = new Date();
-      const hoyISO = formatearFechaISO(ahora);
+      const hoyISO = hoyLocalISO(ahora);
       const [hh, mm] = hora.split(':').map(Number);
       if (estadoReserva.fechaSeleccionada === hoyISO && (hh * 60 + mm) <= (ahora.getHours() * 60 + ahora.getMinutes())) {
         mostrarToast('Esa hora ya pasó hoy. Elige una hora posterior.', 'error');
         estadoReserva.horaSeleccionada = null;
+        estadoReserva.horaOcupadaSeleccionada = null;
         renderizarResumenDisponibilidad();
         actualizarResumen();
         return;
       }
       document.querySelectorAll('.slot-btn').forEach(b => {
-        b.classList.toggle('selected', b.textContent === hora && !b.disabled);
+        b.classList.remove('selected-busy');
+        b.classList.toggle('selected', b.textContent === hora && !b.disabled && !b.classList.contains('is-ocupado') && !b.classList.contains('bloqueado'));
       });
+      estadoReserva.horaOcupadaSeleccionada = null;
       estadoReserva.horaSeleccionada = hora;
       if (conflicto && conflicto.tipo === 'cruce') {
         mostrarToast(`Aviso: tu duración (${estadoReserva.duracionSeleccionada} min) se cruza con ${conflicto.tramo.hora} – ${conflicto.tramo.fin}.`, 'warning');
@@ -680,6 +941,13 @@ function configurarEventosFormulario() {
 
     btnSubmit.disabled = true;
     try {
+      const domicilioDireccion = domicilioDireccionInput?.value.trim() || '';
+      if (estadoReserva.modalidad === 'domicilio' && domicilioDireccion.length < 4) {
+        mostrarToast('Ingresa tu dirección o referencia para el domicilio.', 'error');
+        btnSubmit.disabled = false;
+        return;
+      }
+
       // Intentar crear la reserva evitando colisiones
       const nuevaReserva = await crearReservaAsync({
         cliente: nombre,
@@ -689,7 +957,10 @@ function configurarEventosFormulario() {
         fecha: estadoReserva.fechaSeleccionada,
         hora: estadoReserva.horaSeleccionada,
         duracionMinutos: estadoReserva.duracionSeleccionada,
-        notas
+        notas,
+        modalidad: estadoReserva.modalidad,
+        domicilioDireccion,
+        domicilioDistanciaKm: estadoReserva.modalidad === 'domicilio' ? estadoReserva.domicilioDistanciaKm : 0
       });
 
       // Notificar éxito y abrir modal
@@ -698,6 +969,7 @@ function configurarEventosFormulario() {
 
       // Limpiar formulario y refrescar slots
       bookingForm.reset();
+      if (btnModBarberia) btnModBarberia.click();
       await renderizarSlotsHorarios();
     } catch (err) {
       mostrarToast(err.message, 'error');
@@ -732,15 +1004,38 @@ function mostrarModalConfirmacion(reserva) {
   ticketCliente.textContent = reserva.cliente;
   ticketServicio.textContent = reserva.servicioNombre;
   ticketFechaHora.textContent = `${reserva.fecha} a las ${reserva.hora} hs`;
-  ticketTotal.textContent = formatearCOP(reserva.precio);
+
+  const esDomicilio = reserva.modalidad === 'domicilio';
+  const recargo = esDomicilio ? (Number(reserva.domicilioRecargo) || 0) : 0;
+  const totalFinal = (Number(reserva.precio) || 0) + recargo;
+
+  const ticketLugar = document.getElementById('ticketLugar');
+  const ticketDomicilioRow = document.getElementById('ticketDomicilioRow');
+  const ticketDomicilio = document.getElementById('ticketDomicilio');
+  if (ticketLugar) {
+    ticketLugar.textContent = esDomicilio
+      ? `A domicilio — ${reserva.domicilioDireccion || 'Cali'}`
+      : `${NEGOCIO_CONFIG.nombre} — ${NEGOCIO_CONFIG.direccion}`;
+  }
+  if (ticketDomicilioRow && ticketDomicilio) {
+    ticketDomicilioRow.style.display = esDomicilio ? 'flex' : 'none';
+    if (esDomicilio) {
+      ticketDomicilio.textContent = `${formatearCOP(recargo)} (${Number(reserva.domicilioDistanciaKm || 0).toFixed(1)} km)`;
+    }
+  }
+  ticketTotal.textContent = formatearCOP(totalFinal);
 
   // Enlace a WhatsApp de la Barbería con datos pre-cargados
+  const lineaDom = esDomicilio
+    ? `\n🛵 Domicilio: ${reserva.domicilioDireccion} (${formatearCOP(recargo)})`
+    : '';
   const mensajeWhatsApp = encodeURIComponent(
     `Hola! Acabo de solicitar un turno en ${NEGOCIO_CONFIG.nombre}:\n` +
     `📌 Código: ${reserva.codigo}\n` +
     `👤 Cliente: ${reserva.cliente}\n` +
     `✂️ Servicio: ${reserva.servicioNombre}\n` +
-    `📅 Fecha: ${reserva.fecha} a las ${reserva.hora} hs\n` +
+    `📅 Fecha: ${reserva.fecha} a las ${reserva.hora} hs${lineaDom}\n` +
+    `💵 Total: ${formatearCOP(totalFinal)}\n` +
     `Quedo atento a la confirmación. ¡Gracias!`
   );
   // WhatsApp de FrankBarber

@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FrankBarber | Reserva de Citas en Cali</title>
-  <meta name="description" content="Reserva tu cita en FrankBarber, barbería en Cali, Colombia. Corte Básico $20.000 y Corte Completo $30.000.">
+  <title>Frank Barber | Reserva de Citas en Cali</title>
+  <meta name="description" content="Reserva tu cita en Frank Barber, barbería en Cali, Colombia. Corte $20.000, Corte con barba $25.000 y Cejas $5.000.">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="FrankBarber — Cali | Reserva de Citas">
-  <meta property="og:description" content="Reserva tu turno en FrankBarber (Cali, Colombia). Corte Básico $20.000 y Corte Completo $30.000 COP.">
+  <meta property="og:title" content="Frank Barber — Cali | Reserva de Citas">
+  <meta property="og:description" content="Reserva tu turno en Frank Barber (Cali, Colombia). Corte $20.000, Corte con barba $25.000 y Cejas $5.000 COP.">
   <meta property="og:url" content="https://fran-barbe.pages.dev/">
   <meta name="theme-color" content="#0f1013">
   
@@ -28,7 +28,7 @@
           <circle cx="7.8" cy="7.8" r="1.3"/>
           <circle cx="16.2" cy="16.2" r="1.3"/>
         </svg>
-        <span data-negocio="nombre">FrankBarber</span>
+        <span data-negocio="nombre">Frank Barber</span>
       </div>
       <nav class="nav-links">
         <a id="btnCompartirWhatsApp" href="https://wa.me/?text=Agenda%20tu%20corte%20en%20FrankBarber%20(Cali)%20aqu%C3%AD%3A%20https%3A%2F%2Ffran-barbe.pages.dev" target="_blank" rel="noopener noreferrer" class="nav-btn" style="color: #25d366; border-color: rgba(37, 211, 102, 0.35);">
@@ -48,7 +48,7 @@
       <div class="hero-meta">
         <span>Ubicación: <strong data-negocio="direccion">Calle 63, Las Ceibas / Sector La Nueva Base, Cali</strong></span>
         <a data-negocio-maps href="https://maps.app.goo.gl/bCyamJJ8cXh65JNDA" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem;">📍 Ver en Google Maps</a>
-        <span>Horario: <strong>Lun a Sáb 09:00 — 20:00 (flexible)</strong></span>
+        <span>Horario: <strong>Lun a Sáb 09:00 – 20:00 (9:00 AM – 8:00 PM)</strong></span>
         <a id="btnWhatsAppHero" data-negocio-wa href="https://wa.me/573000000000" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #25d366; border-color: rgba(37, 211, 102, 0.35);">💬 WhatsApp (<span data-negocio="telefonoVisible">+57 300 000 0000</span>)</a>
         <a id="btnInstagramHero" data-negocio-ig href="https://www.instagram.com/frankbarber/" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #f472b6; border-color: rgba(244, 114, 182, 0.35);">📸 Instagram (<span data-negocio="instagram">@frankbarber</span>)</a>
       </div>
@@ -165,6 +165,39 @@
             </div>
 
             <div class="form-group">
+              <span class="form-label">Modalidad de atención</span>
+              <div class="modalidad-switch" role="group" aria-label="Modalidad de atención">
+                <button type="button" class="modalidad-btn active" data-modalidad="barberia" id="btnModBarberia">
+                  💈 En barbería
+                </button>
+                <button type="button" class="modalidad-btn" data-modalidad="domicilio" id="btnModDomicilio">
+                  🛵 A domicilio
+                </button>
+              </div>
+            </div>
+
+            <div id="domicilioPanel" class="domicilio-panel" hidden>
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label for="domicilioDireccion" class="form-label">Dirección y referencia *</label>
+                <input type="text" id="domicilioDireccion" class="form-input" maxlength="200" placeholder="Ej: Calle 65 # 8-20, Barrio La Nueva Base, casa reja negra">
+              </div>
+
+              <div class="domicilio-map-header">
+                <span class="field-hint">Toca el mapa en Cali para ubicar tu punto desde Frank Barber (La Nueva Base).</span>
+                <button type="button" id="btnUsarMiUbicacion" class="nav-btn" style="padding: 4px 10px; font-size: 0.78rem;">📍 Mi ubicación</button>
+              </div>
+              <div id="domicilioMap" class="domicilio-map" aria-label="Mapa para seleccionar punto de domicilio en Cali"></div>
+
+              <div class="domicilio-distancia-row">
+                <label for="domicilioDistanciaInput" class="form-label" style="margin: 0;">Distancia estimada: <strong id="domicilioDistanciaLabel">0.5 km</strong></label>
+                <input type="range" id="domicilioDistanciaInput" min="0.2" max="15" step="0.2" value="0.5">
+              </div>
+              <div class="domicilio-tarifa-info" id="domicilioTarifaInfo">
+                Dentro del barrio (0–1 km): <strong>$5.000</strong> fijos (+ $5.000 por cada km adicional).
+              </div>
+            </div>
+
+            <div class="form-group">
               <label for="clienteNotas" class="form-label">Indicaciones o preferencias (opcional)</label>
               <textarea id="clienteNotas" class="form-textarea" rows="2" placeholder="Detalles particulares sobre tu corte o afeitado..."></textarea>
             </div>
@@ -183,8 +216,12 @@
                 <span>Hora</span>
                 <strong id="summaryHora">—</strong>
               </div>
+              <div class="summary-item" id="summaryDomicilioWrap" style="display: none;">
+                <span>Domicilio</span>
+                <strong id="summaryDomicilio">$0</strong>
+              </div>
               <div class="summary-item">
-                <span>Precio</span>
+                <span>Total</span>
                 <strong id="summaryPrecio" style="color: var(--primary);">$0</strong>
               </div>
             </div>
@@ -253,10 +290,14 @@
         </div>
         <div class="ticket-row">
           <span class="ticket-label">Lugar:</span>
-          <span class="ticket-value">FrankBarber — <span data-negocio="direccion">Calle 63, Las Ceibas / Sector La Nueva Base, Cali</span></span>
+          <span class="ticket-value" id="ticketLugar">Frank Barber — <span data-negocio="direccion">Calle 63, Las Ceibas / Sector La Nueva Base, Cali</span></span>
+        </div>
+        <div class="ticket-row" id="ticketDomicilioRow" style="display: none;">
+          <span class="ticket-label">Domicilio:</span>
+          <span class="ticket-value" id="ticketDomicilio">—</span>
         </div>
         <div class="ticket-row">
-          <span class="ticket-label">Abonar en local:</span>
+          <span class="ticket-label">Total a abonar:</span>
           <span class="ticket-value" id="ticketTotal" style="color: var(--primary); font-weight: 700;">$0</span>
         </div>
       </div>
@@ -291,8 +332,18 @@
           </select>
         </div>
         <div class="form-group">
-          <label for="soporteMensaje" class="form-label">Descripción del problema</label>
-          <textarea id="soporteMensaje" class="form-textarea" rows="3" minlength="5" maxlength="600" placeholder="Cuéntanos qué ocurrió o qué falla encontraste..." required></textarea>
+          <label for="soporteCategoria" class="form-label">Categoría</label>
+          <select id="soporteCategoria" class="form-input" required>
+            <option value="falla" selected>Falla técnica / error</option>
+            <option value="cita">Problema con mi cita</option>
+            <option value="domicilio">Domicilio / mapa</option>
+            <option value="sugerencia">Sugerencia</option>
+            <option value="otro">Otro</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="soporteMensaje" class="form-label">Descripción del problema (máx. 400 caracteres)</label>
+          <textarea id="soporteMensaje" class="form-textarea" rows="3" minlength="5" maxlength="400" placeholder="Cuéntanos qué ocurrió o qué falla encontraste..." required></textarea>
         </div>
         <div class="form-group">
           <label for="soporteContacto" class="form-label">Contacto para respuesta (opcional)</label>
@@ -310,7 +361,7 @@
   <footer>
     <div class="container">
       <p>
-        FrankBarber • Cali, Colombia •
+        Frank Barber • Cali, Colombia •
         <a data-negocio-wa href="https://wa.me/573000000000" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">WhatsApp <span data-negocio="telefonoVisible">+57 300 000 0000</span></a> •
         <a data-negocio-ig href="https://www.instagram.com/frankbarber/" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Instagram <span data-negocio="instagram">@frankbarber</span></a> •
         <a data-negocio-maps href="https://maps.app.goo.gl/bCyamJJ8cXh65JNDA" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Ver en Google Maps</a> •

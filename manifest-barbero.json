@@ -1,13 +1,13 @@
 {
   "id": "./barbero.html",
-  "name": "FrankBarber - Portal Barbero (Cali)",
-  "short_name": "FrankBarber Barbero",
+  "name": "Frank Barber - Portal Barbero (Cali)",
+  "short_name": "Frank Barber Barbero",
   "start_url": "./barbero.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0f1217",
   "theme_color": "#0f1217",
-  "description": "Panel de operación y gestión de citas de FrankBarber en Cali, Colombia.",
+  "description": "Panel de operación y gestión de citas de Frank Barber en Cali, Colombia.",
   "orientation": "portrait-primary",
   "icons": [
     {

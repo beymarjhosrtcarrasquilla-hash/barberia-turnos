@@ -1,18 +1,29 @@
+import { SUPABASE_CONFIG } from './config.js';
 import {
   NEGOCIO_CONFIG,
-  SERVICIOS,
+  obtenerServiciosCatalogo,
+  cargarServiciosAsync,
+  guardarServicioBarberoAsync,
+  alternarActivoServicioAsync,
   esModoSupabase,
   cargarDisponibilidadFecha,
   obtenerReservasBarberoAsync,
   crearReservaManualBarberoAsync,
   actualizarReservaAsync,
   actualizarEstadoReservaAsync,
+  eliminarReservaAsync,
   alternarBloqueoHoraAsync,
   alternarDiaCerradoAsync,
   tieneSesionBarberoSupabase,
   iniciarSesionBarberoSupabase,
+  obtenerBarberoActualSupabase,
   cerrarSesionBarberoSupabase,
+  obtenerPistaBarberoAsync,
+  obtenerPerfilBarberoAsync,
+  actualizarCuentaBarberoAsync,
+  solicitarRestablecimientoPasswordAsync,
   formatearFechaISO,
+  hoyLocalISO,
   normalizarFecha,
   normalizarEstadoReserva,
   formatearCOP,
@@ -30,13 +41,21 @@ import {
 // Estado del panel del barbero
 const LIMITE_RECIENTES = 4;
 const estadoPanel = {
-  fechaActual: formatearFechaISO(new Date()),
+  fechaActual: hoyLocalISO(),
   alcance: 'dia', // 'dia' | 'todos'
   filtroEstado: 'todos', // 'todos', 'activos', 'completados', 'cancelados'
   mostrarTodas: true,
-  seleccionados: new Set()
+  seleccionados: new Set(),
+  tabActiva: 'agenda',
+  periodoGanancias: 'hoy'
 };
 let turnosVisiblesActuales = [];
+let todasReservasCache = [];
+let idsConocidosReservas = new Set();
+let primeraCargaReservas = true;
+let realtimeWs = null;
+let realtimeHeartbeat = null;
+let pollingTimer = null;
 
 // Elementos DOM de Autenticación
 const authSection = document.getElementById('authSection');
@@ -112,7 +131,13 @@ const bloqueoSubtitulo = document.getElementById('bloqueoSubtitulo');
 document.addEventListener('DOMContentLoaded', () => {
   verificarAutenticacion();
   configurarEventosAuth();
+  configurarPestanasBarbero();
   configurarEventosAgenda();
+  configurarEventosBloqueoColapsable();
+  configurarEventosGanancias();
+  configurarEventosServicios();
+  configurarEventosCuenta();
+  configurarNotificacionesBarbero();
   configurarCompartirClientes();
   poblarSelectServiciosManual();
   inicializarContactoNegocio();
@@ -123,6 +148,18 @@ document.addEventListener('DOMContentLoaded', () => {
       cargarTurnos();
     });
   }
+  const verificarCambioDia = () => {
+    const hoy = hoyLocalISO();
+    if (estadoPanel.fechaActual < hoy && estadoPanel.alcance === 'dia') {
+      seleccionarFechaAgenda(hoy);
+    } else {
+      actualizarTextoFechaTitulo();
+    }
+  };
+  window.addEventListener('focus', verificarCambioDia);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') verificarCambioDia();
+  });
   registrarServiceWorker();
 });
 
@@ -175,21 +212,38 @@ function configurarCompartirClientes() {
  */
 function actualizarCabeceraBarbero(autenticado) {
   const btnCopiar = document.getElementById('btnCopiarEnlace');
+  const btnNotif = document.getElementById('btnNotificacionesBarbero');
   if (btnCopiar) {
     btnCopiar.style.display = autenticado ? 'inline-flex' : 'none';
+  }
+  if (btnNotif) {
+    btnNotif.style.display = autenticado ? 'inline-flex' : 'none';
   }
   if (btnLogout) {
     btnLogout.style.display = autenticado ? 'inline-flex' : 'none';
   }
+  const emailActivoEl = document.getElementById('barberoEmailActivo');
+  if (emailActivoEl && autenticado) {
+    const info = obtenerBarberoActualSupabase();
+    emailActivoEl.textContent = info?.email ? `${info.email} • ${NEGOCIO_CONFIG.nombre}` : `Panel de gestión • ${NEGOCIO_CONFIG.nombre}`;
+  }
 }
 
-function verificarAutenticacion() {
+async function verificarAutenticacion() {
   if (tieneSesionBarberoSupabase()) {
     authSection.style.display = 'none';
     adminContent.style.display = 'block';
     actualizarCabeceraBarbero(true);
-    cargarTurnos();
+    await cargarServiciosAsync({ incluirInactivos: true });
+    poblarSelectServiciosManual();
+    renderizarServiciosBarbero();
+    cargarDatosCuentaBarbero();
+    await cargarTurnos();
+    iniciarNotificacionesTiempoReal();
   } else {
+    detenerNotificacionesTiempoReal();
+    primeraCargaReservas = true;
+    idsConocidosReservas.clear();
     authSection.style.display = 'block';
     adminContent.style.display = 'none';
     actualizarCabeceraBarbero(false);
@@ -237,7 +291,7 @@ function actualizarCuentaBloqueo() {
 
 function configurarEventosAuth() {
   if (esModoSupabase()) {
-    if (pinTitulo) pinTitulo.textContent = 'Acceso Barbero';
+    if (pinTitulo) pinTitulo.textContent = 'Bienvenido, Frank';
     if (pinSubtitulo) pinSubtitulo.textContent = 'Inicia sesión con tu correo y contraseña autorizados.';
     if (supabaseAuthForm) {
       supabaseAuthForm.addEventListener('submit', async (e) => {
@@ -247,13 +301,60 @@ function configurarEventosAuth() {
         try {
           await iniciarSesionBarberoSupabase(barberoEmail.value, barberoPassword.value);
           barberoPassword.value = '';
-          verificarAutenticacion();
-          mostrarToast('Sesión iniciada en Supabase.', 'success');
+          await verificarAutenticacion();
+          mostrarToast('¡Bienvenido, Frank! Sesión iniciada.', 'success');
         } catch (err) {
           if (authMensaje) authMensaje.textContent = err.message;
           mostrarToast(err.message, 'error');
         } finally {
           if (authSubmitBtn) authSubmitBtn.disabled = false;
+        }
+      });
+    }
+
+    const btnRecordar = document.getElementById('btnRecordarPassword');
+    const pistaBox = document.getElementById('pistaPasswordBox');
+    const pistaTexto = document.getElementById('pistaPasswordTexto');
+    const btnResetEmail = document.getElementById('btnResetPasswordEmail');
+
+    if (btnRecordar && pistaBox && pistaTexto) {
+      btnRecordar.addEventListener('click', async () => {
+        const email = barberoEmail?.value.trim() || '';
+        if (!email) {
+          mostrarToast('Escribe primero tu correo electrónico para consultar tu pista.', 'info');
+          if (barberoEmail) barberoEmail.focus();
+          return;
+        }
+        btnRecordar.disabled = true;
+        try {
+          const pista = await obtenerPistaBarberoAsync(email);
+          pistaBox.hidden = false;
+          pistaTexto.textContent = pista
+            ? `Pista configurada: "${pista}"`
+            : 'No has configurado una pista personal aún. Puedes solicitar un enlace de restablecimiento a tu correo.';
+        } catch (err) {
+          mostrarToast(err.message || 'No se pudo consultar la pista.', 'error');
+        } finally {
+          btnRecordar.disabled = false;
+        }
+      });
+    }
+
+    if (btnResetEmail) {
+      btnResetEmail.addEventListener('click', async () => {
+        const email = barberoEmail?.value.trim() || '';
+        if (!email) {
+          mostrarToast('Escribe tu correo electrónico primero.', 'error');
+          return;
+        }
+        btnResetEmail.disabled = true;
+        try {
+          await solicitarRestablecimientoPasswordAsync(email);
+          mostrarToast('Enlace de recuperación enviado a tu correo.', 'success');
+        } catch (err) {
+          mostrarToast(err.message || 'No se pudo enviar el correo de recuperación.', 'error');
+        } finally {
+          btnResetEmail.disabled = false;
         }
       });
     }
@@ -547,7 +648,7 @@ function cambiarDia(offset) {
 
 function actualizarTextoFechaTitulo() {
   const [anio, mes, dia] = estadoPanel.fechaActual.split('-');
-  const hoyISO = formatearFechaISO(new Date());
+  const hoyISO = hoyLocalISO();
   const esHoy = estadoPanel.fechaActual === hoyISO;
 
   if (estadoPanel.alcance === 'todos') {
@@ -592,6 +693,18 @@ async function cargarTurnos() {
     fecha: normalizarFecha(r.fecha),
     estado: normalizarEstadoReserva(r.estado)
   }));
+  todasReservasCache = normalizadas;
+
+  // Detectar nuevos turnos pendientes respecto a la carga anterior
+  if (!primeraCargaReservas) {
+    const nuevas = normalizadas.filter((r) => !idsConocidosReservas.has(r.id) && r.estado === 'pendiente');
+    if (nuevas.length > 0) {
+      nuevas.forEach((n) => notificarNuevoTurno(n));
+    }
+  }
+  primeraCargaReservas = false;
+  idsConocidosReservas = new Set(normalizadas.map((r) => r.id));
+
   const esPendiente = (r) => r.estado === 'pendiente';
   const todasDelDia = normalizadas.filter(r => r.fecha === fechaObjetivo);
   const reservasDia = todasDelDia.filter(r => !esPendiente(r));
@@ -607,6 +720,9 @@ async function cargarTurnos() {
 
   // Calcular métricas del día (independiente de los filtros)
   actualizarMetricas(reservasDia);
+  if (estadoPanel.tabActiva === 'ganancias') {
+    renderizarGanancias();
+  }
 
   // Aplicar filtro de estado
   let filtradas = reservasBase;
@@ -646,7 +762,7 @@ function actualizarMetricas(reservasDia) {
 
   const cajaDelDia = reservasDia
     .filter(r => r.estado === 'completado')
-    .reduce((sum, r) => sum + (r.precio || 0), 0);
+    .reduce((sum, r) => sum + (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0), 0);
 
   metTotalTurnos.textContent = total;
   metPendientes.textContent = pendientes;
@@ -928,13 +1044,18 @@ function renderizarListaTurnos(turnos) {
     const waUrl = telWa ? `https://wa.me/${telWa}?text=${msgRecordatorio}` : '';
     card.className = `turno-card ${estadoSeguro}${estaSeleccionado ? ' is-selected' : ''}`;
 
+    const esDomicilio = t.modalidad === 'domicilio';
+    const totalTurno = (Number(t.precio) || 0) + (esDomicilio ? (Number(t.domicilioRecargo) || 0) : 0);
+    const fechaTag = estadoPanel.alcance === 'todos'
+      ? ` · ${formatearEtiquetaFechaSolicitud(t.fecha)}`
+      : '';
+
     card.innerHTML = `
       <div class="turno-select-wrap">
-        <input type="checkbox" class="turno-select-check" data-select-id="${idSeguro}" aria-label="Seleccionar turno de ${esc(t.cliente)}" ${estaSeleccionado ? 'checked' : ''}>
+        <input type="checkbox" class="turno-select-check" data-select-id="${idSeguro}" title="Seleccionar para acción masiva" aria-label="Seleccionar turno de ${esc(t.cliente)}" ${estaSeleccionado ? 'checked' : ''}>
         <div class="turno-time">
           <span class="turno-hora">${esc(t.hora)}</span>
-          ${estadoPanel.alcance === 'todos' ? `<span class="turno-fecha-tag">${esc(formatearEtiquetaFechaSolicitud(t.fecha))}</span>` : ''}
-          <span class="turno-duracion">${esc(Number(t.duracionMinutos) || 30)} min</span>
+          <span class="turno-duracion">${esc(Number(t.duracionMinutos) || 30)} min${esc(fechaTag)}</span>
         </div>
       </div>
 
@@ -942,16 +1063,18 @@ function renderizarListaTurnos(turnos) {
         <div class="turno-client-top">
           <span class="turno-client-name">${esc(t.cliente)}</span>
           <span class="tag-badge ${estadoSeguro}">${esc(estadoSeguro === 'completado' ? 'atendido' : estadoSeguro)}</span>
+          ${esDomicilio ? '<span class="tag-badge domicilio">🛵 Domicilio</span>' : ''}
         </div>
         <div class="turno-client-contact">
           <span>${esc(t.telefono)}</span>
         </div>
+        ${esDomicilio && t.domicilioDireccion ? `<p class="turno-nota">📍 ${esc(t.domicilioDireccion)} (${Number(t.domicilioDistanciaKm || 0).toFixed(1)} km · +${esc(formatearCOP(t.domicilioRecargo || 0))})</p>` : ''}
         ${t.notas ? `<p class="turno-nota">${esc(t.notas)}</p>` : ''}
       </div>
 
       <div class="turno-service">
         <div class="turno-service-name">${esc(t.servicioNombre)}</div>
-        <div class="turno-service-meta">${esc(formatearCOP(t.precio))}</div>
+        <div class="turno-service-meta">${esc(formatearCOP(totalTurno))}</div>
       </div>
 
       <div class="turno-actions">
@@ -980,6 +1103,9 @@ function renderizarListaTurnos(turnos) {
         ` : `
           <button type="button" class="nav-btn action-btn" data-action="reactivar" data-id="${idSeguro}" title="Reactivar reserva">
             ↺ Reactivar
+          </button>
+          <button type="button" class="nav-btn action-btn action-cancelar" data-action="eliminar" data-id="${idSeguro}" title="Eliminar definitivamente este turno cancelado">
+            🗑 Eliminar
           </button>
         `}
       </div>
@@ -1054,6 +1180,20 @@ function renderizarListaTurnos(turnos) {
       });
     }
 
+    const btnElim = card.querySelector('[data-action="eliminar"]');
+    if (btnElim) {
+      btnElim.addEventListener('click', async () => {
+        if (!confirm(`¿Eliminar definitivamente el turno cancelado de ${t.cliente} (${t.fecha} ${t.hora})?`)) return;
+        try {
+          await eliminarReservaAsync(t.id);
+          mostrarToast(`Turno de ${t.cliente} eliminado.`, 'info');
+          await cargarTurnos();
+        } catch (err) {
+          mostrarToast(err.message, 'error');
+        }
+      });
+    }
+
     turnosList.appendChild(card);
   });
   actualizarBarraSeleccion();
@@ -1113,16 +1253,440 @@ function renderizarBloqueos(reservasDia = [], disp = { diaCerrado: false, horasB
     }
     bloqueoGrid.appendChild(btn);
   });
+
+  const resumenCount = document.getElementById('bloqueoResumenCount');
+  if (resumenCount) {
+    if (diaCerrado) {
+      resumenCount.textContent = '⛔ Día marcado como cerrado completo.';
+    } else if (bloqueadas.size > 0) {
+      resumenCount.textContent = `${bloqueadas.size} horario(s) bloqueado(s) este día.`;
+    } else {
+      resumenCount.textContent = 'Sin horarios bloqueados este día.';
+    }
+  }
 }
 
 function poblarSelectServiciosManual() {
+  if (!manualServicioSelect) return;
   manualServicioSelect.innerHTML = '';
-  SERVICIOS.forEach(s => {
+  obtenerServiciosCatalogo({ incluirInactivos: false }).forEach(s => {
     const opt = document.createElement('option');
     opt.value = s.id;
     opt.textContent = `${s.nombre} (${formatearCOP(s.precio)})`;
     manualServicioSelect.appendChild(opt);
   });
+}
+
+/* ==========================================================================
+ * PESTAÑAS, BLOQUEO COLAPSABLE, GANANCIAS, SERVICIOS, CUENTA Y NOTIFICACIONES
+ * ========================================================================== */
+
+function configurarPestanasBarbero() {
+  const tabs = document.querySelectorAll('#barberoTabs .barbero-tab');
+  const paneles = {
+    agenda: document.getElementById('tabAgenda'),
+    ganancias: document.getElementById('tabGanancias'),
+    servicios: document.getElementById('tabServicios'),
+    cuenta: document.getElementById('tabCuenta')
+  };
+  tabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab || 'agenda';
+      estadoPanel.tabActiva = target;
+      tabs.forEach((b) => {
+        const activo = b.dataset.tab === target;
+        b.classList.toggle('active', activo);
+        b.setAttribute('aria-selected', activo ? 'true' : 'false');
+      });
+      Object.entries(paneles).forEach(([k, el]) => {
+        if (!el) return;
+        const activo = k === target;
+        el.hidden = !activo;
+        el.classList.toggle('active', activo);
+      });
+      if (target === 'ganancias') renderizarGanancias();
+      if (target === 'servicios') renderizarServiciosBarbero();
+      if (target === 'cuenta') cargarDatosCuentaBarbero();
+    });
+  });
+}
+
+function configurarEventosBloqueoColapsable() {
+  const btn = document.getElementById('btnToggleBloqueoPanel');
+  const body = document.getElementById('bloqueoBody');
+  if (!btn || !body) return;
+  btn.addEventListener('click', () => {
+    const expandido = body.hidden;
+    body.hidden = !expandido;
+    btn.setAttribute('aria-expanded', expandido ? 'true' : 'false');
+    btn.textContent = expandido ? '▴ Ocultar bloqueo' : '▾ Bloquear horario';
+  });
+}
+
+function configurarEventosGanancias() {
+  const botones = document.querySelectorAll('.ganancias-periodos button[data-periodo]');
+  const rangoWrap = document.getElementById('gananciasRangoWrap');
+  const btnAplicar = document.getElementById('btnAplicarRangoGanancias');
+  const desdeInput = document.getElementById('gananciasDesde');
+  const hastaInput = document.getElementById('gananciasHasta');
+
+  const hoy = hoyLocalISO();
+  if (desdeInput && !desdeInput.value) desdeInput.value = hoy;
+  if (hastaInput && !hastaInput.value) hastaInput.value = hoy;
+
+  botones.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      estadoPanel.periodoGanancias = btn.dataset.periodo || 'hoy';
+      botones.forEach((b) => b.classList.toggle('active', b === btn));
+      if (rangoWrap) rangoWrap.hidden = estadoPanel.periodoGanancias !== 'personalizado';
+      renderizarGanancias();
+    });
+  });
+  if (btnAplicar) {
+    btnAplicar.addEventListener('click', () => renderizarGanancias());
+  }
+}
+
+function renderizarGanancias() {
+  const hoy = hoyLocalISO();
+  let desde = hoy;
+  let hasta = hoy;
+
+  if (estadoPanel.periodoGanancias === 'semana') {
+    const d = new Date(`${hoy}T12:00:00`);
+    const diaSem = d.getDay() === 0 ? 7 : d.getDay();
+    d.setDate(d.getDate() - (diaSem - 1));
+    desde = formatearFechaISO(d);
+  } else if (estadoPanel.periodoGanancias === 'mes') {
+    desde = `${hoy.slice(0, 7)}-01`;
+  } else if (estadoPanel.periodoGanancias === 'personalizado') {
+    desde = document.getElementById('gananciasDesde')?.value || hoy;
+    hasta = document.getElementById('gananciasHasta')?.value || hoy;
+  }
+
+  const enRango = todasReservasCache.filter((r) => r.fecha >= desde && r.fecha <= hasta);
+  const atendidos = enRango.filter((r) => r.estado === 'completado');
+  const confirmados = enRango.filter((r) => r.estado === 'confirmado');
+
+  const totalRecaudado = atendidos.reduce((s, r) => s + (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0), 0);
+  const totalDomicilios = atendidos.reduce((s, r) => s + (Number(r.domicilioRecargo) || 0), 0);
+  const proyeccion = confirmados.reduce((s, r) => s + (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0), 0);
+
+  const elTotal = document.getElementById('ganTotalRecaudado');
+  const elCant = document.getElementById('ganCantidadServicios');
+  const elDom = document.getElementById('ganTotalDomicilios');
+  const elProy = document.getElementById('ganProyeccion');
+  if (elTotal) elTotal.textContent = formatearCOP(totalRecaudado);
+  if (elCant) elCant.textContent = String(atendidos.length);
+  if (elDom) elDom.textContent = formatearCOP(totalDomicilios);
+  if (elProy) elProy.textContent = formatearCOP(proyeccion);
+
+  const desgloseEl = document.getElementById('gananciasDesglose');
+  if (!desgloseEl) return;
+  if (atendidos.length === 0) {
+    desgloseEl.innerHTML = '<p style="color: var(--text-muted); font-size: 0.9rem;">No hay turnos atendidos en este período.</p>';
+    return;
+  }
+
+  const porServicio = new Map();
+  atendidos.forEach((r) => {
+    const nombre = r.servicioNombre || r.servicioId || 'Servicio';
+    const item = porServicio.get(nombre) || { nombre, cantidad: 0, total: 0 };
+    item.cantidad += 1;
+    item.total += (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0);
+    porServicio.set(nombre, item);
+  });
+
+  desgloseEl.innerHTML = Array.from(porServicio.values())
+    .sort((a, b) => b.total - a.total)
+    .map((item) => `
+      <div class="ganancia-row">
+        <span><strong>${esc(item.nombre)}</strong> · ${item.cantidad} servicio(s)</span>
+        <strong style="color: var(--primary);">${esc(formatearCOP(item.total))}</strong>
+      </div>
+    `).join('');
+}
+
+function configurarEventosServicios() {
+  const form = document.getElementById('formServicioBarbero');
+  const btnCancelar = document.getElementById('btnCancelarEdicionServicio');
+  const idInput = document.getElementById('srvIdEdit');
+  const nombreInput = document.getElementById('srvNombre');
+  const precioInput = document.getElementById('srvPrecio');
+  const durInput = document.getElementById('srvDuracion');
+  const descInput = document.getElementById('srvDescripcion');
+  const btnGuardar = document.getElementById('btnGuardarServicio');
+  if (!form) return;
+
+  const limpiar = () => {
+    form.reset();
+    if (idInput) idInput.value = '';
+    if (durInput) durInput.value = '30';
+    if (btnCancelar) btnCancelar.style.display = 'none';
+    if (btnGuardar) btnGuardar.textContent = '💾 Guardar servicio';
+  };
+
+  if (btnCancelar) btnCancelar.addEventListener('click', limpiar);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (btnGuardar) btnGuardar.disabled = true;
+    try {
+      await guardarServicioBarberoAsync({
+        id: idInput?.value || undefined,
+        nombre: nombreInput?.value || '',
+        precio: precioInput?.value || 0,
+        duracionMinutos: durInput?.value || 30,
+        descripcion: descInput?.value || '',
+        activo: true
+      });
+      mostrarToast('Servicio guardado y sincronizado.', 'success');
+      limpiar();
+      await cargarServiciosAsync({ incluirInactivos: true });
+      poblarSelectServiciosManual();
+      renderizarServiciosBarbero();
+    } catch (err) {
+      mostrarToast(err.message || 'No se pudo guardar el servicio.', 'error');
+    } finally {
+      if (btnGuardar) btnGuardar.disabled = false;
+    }
+  });
+}
+
+function renderizarServiciosBarbero() {
+  const listaEl = document.getElementById('serviciosBarberoLista');
+  if (!listaEl) return;
+  const servicios = obtenerServiciosCatalogo({ incluirInactivos: true });
+  if (servicios.length === 0) {
+    listaEl.innerHTML = '<p style="color: var(--text-muted);">No hay servicios registrados.</p>';
+    return;
+  }
+
+  listaEl.innerHTML = servicios.map((s) => `
+    <div class="servicio-admin-card ${s.activo === false ? 'is-inactive' : ''}">
+      <div>
+        <strong>${esc(s.nombre)}</strong>
+        <span class="tag-badge ${s.activo === false ? 'cancelado' : 'completado'}" style="margin-left: 6px;">
+          ${s.activo === false ? 'Inactivo' : 'Activo'}
+        </span>
+        <div style="font-size: 0.84rem; color: var(--text-muted); margin-top: 4px;">
+          ${esc(formatearCOP(s.precio))} · ${esc(s.duracionMinutos)} min
+          ${s.descripcion ? ` · ${esc(s.descripcion)}` : ''}
+        </div>
+      </div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+        <button type="button" class="nav-btn" data-srv-edit="${esc(s.id)}">✏️ Editar</button>
+        <button type="button" class="nav-btn" data-srv-toggle="${esc(s.id)}" data-srv-activo="${s.activo === false ? '0' : '1'}">
+          ${s.activo === false ? 'Activar' : 'Desactivar'}
+        </button>
+      </div>
+    </div>
+  `).join('');
+
+  listaEl.querySelectorAll('[data-srv-edit]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = servicios.find((x) => x.id === btn.dataset.srvEdit);
+      if (!s) return;
+      document.getElementById('srvIdEdit').value = s.id;
+      document.getElementById('srvNombre').value = s.nombre;
+      document.getElementById('srvPrecio').value = String(s.precio);
+      document.getElementById('srvDuracion').value = String(s.duracionMinutos);
+      document.getElementById('srvDescripcion').value = s.descripcion || '';
+      const btnCan = document.getElementById('btnCancelarEdicionServicio');
+      const btnGua = document.getElementById('btnGuardarServicio');
+      if (btnCan) btnCan.style.display = 'inline-flex';
+      if (btnGua) btnGua.textContent = '💾 Actualizar servicio';
+    });
+  });
+
+  listaEl.querySelectorAll('[data-srv-toggle]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.srvToggle;
+      const activoActual = btn.dataset.srvActivo === '1';
+      try {
+        await alternarActivoServicioAsync(id, !activoActual);
+        mostrarToast(`Servicio ${!activoActual ? 'activado' : 'desactivado'}.`, 'info');
+        await cargarServiciosAsync({ incluirInactivos: true });
+        poblarSelectServiciosManual();
+        renderizarServiciosBarbero();
+      } catch (err) {
+        mostrarToast(err.message || 'No se pudo cambiar el estado.', 'error');
+      }
+    });
+  });
+}
+
+async function cargarDatosCuentaBarbero() {
+  const nombreIn = document.getElementById('cuentaNombre');
+  const emailIn = document.getElementById('cuentaEmail');
+  const pistaIn = document.getElementById('cuentaPistaPassword');
+  if (!emailIn) return;
+  const actual = obtenerBarberoActualSupabase();
+  if (actual) {
+    if (nombreIn && !nombreIn.value) nombreIn.value = actual.nombre || 'Frank';
+    emailIn.value = actual.email || '';
+  }
+  const perfil = await obtenerPerfilBarberoAsync().catch(() => null);
+  if (perfil) {
+    if (nombreIn && perfil.nombre) nombreIn.value = perfil.nombre;
+    if (perfil.email) emailIn.value = perfil.email;
+    if (pistaIn) pistaIn.value = perfil.pista_password || '';
+  }
+}
+
+function configurarEventosCuenta() {
+  const form = document.getElementById('formCuentaBarbero');
+  if (!form) return;
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('btnGuardarCuenta');
+    const nombre = document.getElementById('cuentaNombre')?.value.trim() || '';
+    const email = document.getElementById('cuentaEmail')?.value.trim() || '';
+    const password = document.getElementById('cuentaPasswordNueva')?.value || '';
+    const pistaPassword = document.getElementById('cuentaPistaPassword')?.value.trim() || '';
+    if (password && password.length < 6) {
+      mostrarToast('La nueva contraseña debe tener al menos 6 caracteres.', 'error');
+      return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+      await actualizarCuentaBarberoAsync({ email, password: password || undefined, pistaPassword, nombre });
+      const passEl = document.getElementById('cuentaPasswordNueva');
+      if (passEl) passEl.value = '';
+      actualizarCabeceraBarbero(true);
+      mostrarToast('Cuenta y seguridad actualizadas.', 'success');
+    } catch (err) {
+      mostrarToast(err.message || 'No se pudieron guardar los cambios.', 'error');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
+}
+
+function configurarNotificacionesBarbero() {
+  const btn = document.getElementById('btnNotificacionesBarbero');
+  if (!btn) return;
+  const actualizarTexto = () => {
+    if (!('Notification' in window)) {
+      btn.textContent = '🔔 Alertas (en pantalla)';
+      return;
+    }
+    if (Notification.permission === 'granted') {
+      btn.textContent = '🔔 Alertas activas';
+      btn.classList.add('is-copied');
+    } else if (Notification.permission === 'denied') {
+      btn.textContent = '🔕 Alertas bloqueadas';
+    } else {
+      btn.textContent = '🔔 Activar alertas';
+    }
+  };
+  actualizarTexto();
+  btn.addEventListener('click', async () => {
+    if (!('Notification' in window)) {
+      mostrarToast('Alertas visuales y sonoras activas dentro del panel.', 'info');
+      return;
+    }
+    const perm = await Notification.requestPermission();
+    actualizarTexto();
+    if (perm === 'granted') {
+      reproducirAvisoSonoro();
+      mostrarToast('¡Notificaciones activadas para nuevos turnos!', 'success');
+    } else {
+      mostrarToast('Permiso de notificaciones del navegador no concedido. Se usarán alertas en pantalla.', 'info');
+    }
+  });
+}
+
+function reproducirAvisoSonoro() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    osc.frequency.setValueAtTime(1046.5, ctx.currentTime + 0.12);
+    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.35);
+  } catch (_) {}
+}
+
+function notificarNuevoTurno(reserva) {
+  reproducirAvisoSonoro();
+  const msg = `Nuevo turno: ${reserva.cliente} (${reserva.fecha} ${reserva.hora})`;
+  mostrarToast(msg, 'success');
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification('Frank Barber • Nuevo turno', {
+        body: msg,
+        tag: `frankbarber-${reserva.id || reserva.codigo}`
+      });
+    } catch (_) {}
+  }
+}
+
+function iniciarNotificacionesTiempoReal() {
+  detenerNotificacionesTiempoReal();
+  if (!esModoSupabase()) return;
+
+  // Polling de respaldo cada 25s
+  pollingTimer = setInterval(() => {
+    if (tieneSesionBarberoSupabase()) {
+      cargarTurnos();
+    }
+  }, 25000);
+
+  // Suscripción Supabase Realtime por WebSocket
+  try {
+    const wsUrl = SUPABASE_CONFIG.url.replace(/^https:/, 'wss:') + `/realtime/v1/websocket?apikey=${encodeURIComponent(SUPABASE_CONFIG.anonKey)}&vsn=1.0.0`;
+    realtimeWs = new WebSocket(wsUrl);
+    let ref = 1;
+    realtimeWs.onopen = () => {
+      realtimeWs.send(JSON.stringify({
+        topic: 'realtime:public:reservas',
+        event: 'phx_join',
+        payload: {
+          config: {
+            postgres_changes: [{ event: 'INSERT', schema: 'public', table: 'reservas' }]
+          }
+        },
+        ref: String(ref++)
+      }));
+      realtimeHeartbeat = setInterval(() => {
+        if (realtimeWs && realtimeWs.readyState === WebSocket.OPEN) {
+          realtimeWs.send(JSON.stringify({ topic: 'phoenix', event: 'heartbeat', payload: {}, ref: String(ref++) }));
+        }
+      }, 25000);
+    };
+    realtimeWs.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === 'postgres_changes' && msg.payload?.data?.type === 'INSERT') {
+          cargarTurnos();
+        }
+      } catch (_) {}
+    };
+  } catch (_) {}
+}
+
+function detenerNotificacionesTiempoReal() {
+  if (pollingTimer) {
+    clearInterval(pollingTimer);
+    pollingTimer = null;
+  }
+  if (realtimeHeartbeat) {
+    clearInterval(realtimeHeartbeat);
+    realtimeHeartbeat = null;
+  }
+  if (realtimeWs) {
+    try { realtimeWs.close(); } catch (_) {}
+    realtimeWs = null;
+  }
 }
 
 function mostrarToast(mensaje, tipo = 'info') {

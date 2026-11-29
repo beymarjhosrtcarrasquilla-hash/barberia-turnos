@@ -1,13 +1,13 @@
 {
   "id": "./index.html",
-  "name": "FrankBarber - Turnos & Agenda (Cali)",
-  "short_name": "FrankBarber",
+  "name": "Frank Barber - Turnos & Agenda (Cali)",
+  "short_name": "Frank Barber",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0f1217",
   "theme_color": "#0f1217",
-  "description": "Reserva de turnos de FrankBarber, barbería en Cali, Colombia. Corte Básico $20.000 y Corte Completo $30.000 COP.",
+  "description": "Reserva de turnos de Frank Barber, barbería en Cali, Colombia. Corte $20.000, Corte con barba $25.000 y Cejas $5.000 COP.",
   "orientation": "portrait-primary",
   "icons": [
     {

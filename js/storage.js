@@ -22,10 +22,11 @@ const STORAGE_KEYS = {
 // Reemplazar los marcadores de WhatsApp e Instagram abajo cuando el cliente confirme los definitivos.
 // Todos los enlaces del sitio ([data-negocio-wa], [data-negocio-ig], [data-negocio="..."]) se sincronizan desde aquí.
 export const NEGOCIO_CONFIG = Object.freeze({
-  nombre: 'FrankBarber',
+  nombre: 'Frank Barber',
   ciudad: 'Cali, Colombia',
   ubicacion: 'Sector La Nueva Base / Villa, Cali',
   direccion: 'Calle 63, Las Ceibas / Sector La Nueva Base, Cali',
+  coordenadasBase: { lat: 3.4495, lng: -76.5070 },
   mapsUrl: 'https://maps.app.goo.gl/bCyamJJ8cXh65JNDA',
   urlPublica: 'https://fran-barbe.pages.dev',
   // PENDIENTE CLIENTE: actualizar teléfono visible y número WhatsApp real (formato 57XXXXXXXXXX)
@@ -38,24 +39,67 @@ export const NEGOCIO_CONFIG = Object.freeze({
   moneda: 'COP',
   servicios: [
     {
-      id: 'corte-basico',
-      nombre: 'Corte Básico',
+      id: 'corte',
+      nombre: 'Corte',
       duracionMinutos: 30,
       precio: 20000,
+      activo: true,
       descripcion: 'Corte de cabello clásico o moderno, perfilado de patillas y acabado limpio.'
     },
     {
-      id: 'corte-completo',
-      nombre: 'Corte Completo',
+      id: 'corte-con-barba',
+      nombre: 'Corte con barba',
       duracionMinutos: 45,
-      precio: 30000,
+      precio: 25000,
+      activo: true,
       descripcion: 'Corte completo + arreglo y perfilado de barba con terminación detallada.'
+    },
+    {
+      id: 'cejas',
+      nombre: 'Cejas',
+      duracionMinutos: 15,
+      precio: 5000,
+      activo: true,
+      descripcion: 'Diseño, limpieza y perfilado de cejas con navaja o máquina.'
     }
   ]
 });
 
-// Servicios oficiales ofrecidos (únicamente 2)
-export const SERVICIOS = NEGOCIO_CONFIG.servicios;
+const SERVICIOS_HISTORICOS = {
+  'corte-basico': { id: 'corte-basico', nombre: 'Corte Básico', duracionMinutos: 30, precio: 20000, activo: false },
+  'corte-completo': { id: 'corte-completo', nombre: 'Corte Completo', duracionMinutos: 45, precio: 30000, activo: false }
+};
+
+let serviciosCatalogo = NEGOCIO_CONFIG.servicios.map((s) => ({ ...s }));
+
+export const SERVICIOS = serviciosCatalogo;
+
+export function obtenerServiciosCatalogo({ incluirInactivos = false } = {}) {
+  return incluirInactivos
+    ? [...serviciosCatalogo]
+    : serviciosCatalogo.filter((s) => s.activo !== false);
+}
+
+export function buscarServicioPorId(id) {
+  return serviciosCatalogo.find((s) => s.id === id) || SERVICIOS_HISTORICOS[id] || null;
+}
+
+export function calcularDistanciaKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 100) / 100;
+}
+
+export function calcularRecargoDomicilio(distanciaKm = 0) {
+  const km = Math.max(0, Number(distanciaKm) || 0);
+  const kmExtra = Math.max(0, km - 1);
+  return 5000 + Math.max(0, Math.ceil(kmExtra)) * 5000;
+}
 
 // La agenda inicia limpia en producción, sin turnos ficticios de demostración
 export function generarDatosDemo() {
@@ -130,6 +174,20 @@ export function formatearFechaISO(fecha = new Date()) {
   const mes = String(fecha.getMonth() + 1).padStart(2, '0');
   const dia = String(fecha.getDate()).padStart(2, '0');
   return `${anio}-${mes}-${dia}`;
+}
+
+// Helper: Fecha actual dinámica en zona horaria America/Bogota (YYYY-MM-DD)
+export function hoyLocalISO(fecha = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Bogota',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(fecha);
+  } catch (_) {
+    return formatearFechaISO(fecha);
+  }
 }
 
 // Helper: Normaliza hora a HH:MM
@@ -362,11 +420,15 @@ export function crearReserva(datos, estadoInicial = 'pendiente') {
     throw new Error(`El horario de las ${datos.hora} no está disponible. Por favor selecciona otro turno.`);
   }
 
-  const servicio = SERVICIOS.find(s => s.id === datos.servicioId);
+  const servicio = buscarServicioPorId(datos.servicioId);
   const nuevoId = 'TURNO-' + Date.now().toString(36).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
   const existentes = new Set(obtenerReservas().map((r) => r.codigo));
   let codigo;
   do { codigo = 'BARB-' + Math.floor(1000 + Math.random() * 9000); } while (existentes.has(codigo));
+
+  const modalidad = datos.modalidad === 'domicilio' ? 'domicilio' : 'barberia';
+  const domicilioDistanciaKm = modalidad === 'domicilio' ? Math.max(0, Number(datos.domicilioDistanciaKm) || 0) : 0;
+  const domicilioRecargo = modalidad === 'domicilio' ? calcularRecargoDomicilio(domicilioDistanciaKm) : 0;
 
   const nuevaReserva = {
     id: nuevoId,
@@ -382,6 +444,10 @@ export function crearReserva(datos, estadoInicial = 'pendiente') {
     hora: datos.hora,
     estado: estadoFinal,
     notas: datos.notas,
+    modalidad,
+    domicilioDireccion: modalidad === 'domicilio' ? (datos.domicilioDireccion || '') : '',
+    domicilioDistanciaKm,
+    domicilioRecargo,
     creadoEn: new Date().toISOString()
   };
 
@@ -539,8 +605,11 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
   };
 
   const enriquecerReserva = (row) => {
-    const s = SERVICIOS.find((x) => x.id === row.servicio_id) || {};
+    const s = buscarServicioPorId(row.servicio_id) || {};
     const duracionBase = Number(s.duracionMinutos) || 30;
+    const modalidad = row.modalidad === 'domicilio' ? 'domicilio' : 'barberia';
+    const domicilioDistanciaKm = Number(row.domicilio_distancia_km) || 0;
+    const domicilioRecargo = modalidad === 'domicilio' ? (Number(row.domicilio_recargo) || calcularRecargoDomicilio(domicilioDistanciaKm)) : 0;
     return {
       id: row.id,
       codigo: row.codigo,
@@ -555,6 +624,10 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       hora: normalizarHora(row.hora),
       estado: normalizarEstadoReserva(row.estado),
       notas: row.notas || '',
+      modalidad,
+      domicilioDireccion: row.domicilio_direccion || '',
+      domicilioDistanciaKm,
+      domicilioRecargo,
       creadoEn: row.creado_en
     };
   };
@@ -670,12 +743,19 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
           p_servicio_id: reserva.servicioId,
           p_fecha: reserva.fecha,
           p_hora: reserva.hora,
-          p_notas: reserva.notas || null
+          p_notas: reserva.notas || null,
+          p_modalidad: reserva.modalidad === 'domicilio' ? 'domicilio' : 'barberia',
+          p_domicilio_direccion: reserva.modalidad === 'domicilio' ? (reserva.domicilioDireccion || null) : null,
+          p_domicilio_distancia_km: reserva.modalidad === 'domicilio' ? (Number(reserva.domicilioDistanciaKm) || 0) : 0
         })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo crear la reserva.'));
       const res = await r.json();
-      const s = SERVICIOS.find((x) => x.id === reserva.servicioId) || {};
+      const s = buscarServicioPorId(reserva.servicioId) || {};
+      const modalidad = res.modalidad || (reserva.modalidad === 'domicilio' ? 'domicilio' : 'barberia');
+      const domicilioRecargo = modalidad === 'domicilio'
+        ? (Number(res.domicilio_recargo) || calcularRecargoDomicilio(reserva.domicilioDistanciaKm))
+        : 0;
       return {
         id: res.codigo,
         codigo: res.codigo,
@@ -689,7 +769,11 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
         fecha: res.fecha || reserva.fecha,
         hora: normalizarHora(res.hora || reserva.hora),
         estado: res.estado || 'pendiente',
-        notas: reserva.notas || ''
+        notas: reserva.notas || '',
+        modalidad,
+        domicilioDireccion: reserva.domicilioDireccion || '',
+        domicilioDistanciaKm: Number(reserva.domicilioDistanciaKm) || 0,
+        domicilioRecargo
       };
     },
 
@@ -810,6 +894,152 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       return this.actualizarReserva(id, { estado: nuevoEstado });
     },
 
+    async eliminarReserva(id) {
+      const token = await asegurarTokenBarbero();
+      const r = await fetch(`${baseUrl}/rest/v1/reservas?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: buildHeaders(token)
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo eliminar el turno.'));
+      return true;
+    },
+
+    async listarServicios({ incluirInactivos = false } = {}) {
+      const token = incluirInactivos ? await asegurarTokenBarbero() : null;
+      const r = await fetch(`${baseUrl}/rest/v1/servicios?select=*&order=precio.asc,nombre.asc`, {
+        method: 'GET',
+        headers: buildHeaders(token)
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudieron cargar los servicios.'));
+      const rows = await r.json();
+      return (Array.isArray(rows) ? rows : []).map((row) => ({
+        id: row.id,
+        nombre: row.nombre,
+        duracionMinutos: Number(row.duracion_minutos) || 30,
+        precio: Number(row.precio) || 0,
+        descripcion: row.descripcion || '',
+        activo: row.activo !== false
+      }));
+    },
+
+    async guardarServicio(servicio) {
+      const token = await asegurarTokenBarbero();
+      const payload = {
+        id: servicio.id,
+        nombre: servicio.nombre,
+        duracion_minutos: Number(servicio.duracionMinutos) || 30,
+        precio: Math.round(Number(servicio.precio) || 0),
+        descripcion: servicio.descripcion || '',
+        activo: servicio.activo !== false
+      };
+      const r = await fetch(`${baseUrl}/rest/v1/servicios?on_conflict=id`, {
+        method: 'POST',
+        headers: buildHeaders(token, { Prefer: 'resolution=merge-duplicates,return=representation' }),
+        body: JSON.stringify(payload)
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo guardar el servicio.'));
+      const rows = await r.json();
+      const row = Array.isArray(rows) ? rows[0] : payload;
+      return {
+        id: row.id,
+        nombre: row.nombre,
+        duracionMinutos: Number(row.duracion_minutos) || 30,
+        precio: Number(row.precio) || 0,
+        descripcion: row.descripcion || '',
+        activo: row.activo !== false
+      };
+    },
+
+    async alternarActivoServicio(id, activo) {
+      const token = await asegurarTokenBarbero();
+      const r = await fetch(`${baseUrl}/rest/v1/servicios?id=eq.${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: buildHeaders(token, { Prefer: 'return=representation' }),
+        body: JSON.stringify({ activo: Boolean(activo) })
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo actualizar el estado del servicio.'));
+      return true;
+    },
+
+    async obtenerPistaBarbero(email) {
+      const r = await fetch(`${baseUrl}/rest/v1/rpc/obtener_pista_barbero`, {
+        method: 'POST',
+        headers: buildHeaders(null),
+        body: JSON.stringify({ p_email: String(email || '').trim() })
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo consultar la pista.'));
+      return (await r.json()) || '';
+    },
+
+    async obtenerPerfilBarbero() {
+      const token = await asegurarTokenBarbero();
+      const sesion = leerSesion();
+      const uid = sesion?.user?.id;
+      if (!uid) return null;
+      const r = await fetch(`${baseUrl}/rest/v1/barberos?id=eq.${encodeURIComponent(uid)}&select=id,nombre,email,pista_password`, {
+        method: 'GET',
+        headers: buildHeaders(token)
+      });
+      if (!r.ok) return null;
+      const rows = await r.json();
+      return Array.isArray(rows) && rows[0] ? rows[0] : null;
+    },
+
+    async actualizarCuentaBarbero({ email, password, pistaPassword, nombre }) {
+      const token = await asegurarTokenBarbero();
+      const sesion = leerSesion();
+      const authPayload = {};
+      if (email && email.trim() && email.trim() !== sesion?.user?.email) {
+        authPayload.email = email.trim();
+      }
+      if (password && password.length >= 6) {
+        authPayload.password = password;
+      }
+      if (nombre && nombre.trim()) {
+        authPayload.data = { ...(sesion?.user?.user_metadata || {}), nombre: nombre.trim() };
+      }
+
+      let updatedUser = sesion?.user || null;
+      if (Object.keys(authPayload).length > 0) {
+        const r = await fetch(`${baseUrl}/auth/v1/user`, {
+          method: 'PUT',
+          headers: buildHeaders(token),
+          body: JSON.stringify(authPayload)
+        });
+        if (!r.ok) throw new Error(await parseError(r, 'No se pudieron actualizar las credenciales.'));
+        updatedUser = await r.json();
+        if (sesion) {
+          guardarSesion({ ...sesion, user: updatedUser });
+        }
+      }
+
+      const uid = sesion?.user?.id;
+      if (uid) {
+        const perfilPayload = {};
+        if (email && email.trim()) perfilPayload.email = email.trim();
+        if (nombre && nombre.trim()) perfilPayload.nombre = nombre.trim();
+        if (pistaPassword !== undefined) perfilPayload.pista_password = sanitizarTexto(pistaPassword, 120);
+        if (Object.keys(perfilPayload).length > 0) {
+          await fetch(`${baseUrl}/rest/v1/barberos?id=eq.${encodeURIComponent(uid)}`, {
+            method: 'PATCH',
+            headers: buildHeaders(token, { Prefer: 'return=minimal' }),
+            body: JSON.stringify(perfilPayload)
+          }).catch(() => {});
+        }
+      }
+      return updatedUser;
+    },
+
+    async solicitarRestablecimientoPassword(email) {
+      const r = await fetch(`${baseUrl}/auth/v1/recover`, {
+        method: 'POST',
+        headers: buildHeaders(null),
+        body: JSON.stringify({ email: String(email || '').trim() })
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo enviar el correo de recuperación.'));
+      return true;
+    },
+
     async alternarBloqueoHora(fecha, hora, bloquear) {
       const token = await asegurarTokenBarbero();
       if (bloquear) {
@@ -849,12 +1079,32 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       return false;
     },
 
-    async enviarTicketSoporte({ origen, mensaje, contactoOpcional, pagina }) {
+    async enviarTicketSoporte({ origen, categoria = 'falla', mensaje, contactoOpcional, pagina }) {
+      const payload = {
+        origen,
+        categoria,
+        mensaje,
+        contactoOpcional: contactoOpcional || '',
+        pagina: pagina || ''
+      };
+      try {
+        const fnRes = await fetch(`${baseUrl}/functions/v1/soporte-telegram`, {
+          method: 'POST',
+          headers: buildHeaders(null),
+          body: JSON.stringify(payload)
+        });
+        if (fnRes.ok) {
+          return await fnRes.json();
+        }
+      } catch (_) {
+        // Respaldo directo a tabla soporte_tickets si la Edge Function no responde
+      }
       const r = await fetch(`${baseUrl}/rest/v1/soporte_tickets`, {
         method: 'POST',
         headers: buildHeaders(null, { Prefer: 'return=minimal' }),
         body: JSON.stringify({
           origen,
+          categoria,
           mensaje,
           contacto_opcional: contactoOpcional || '',
           pagina: pagina || '',
@@ -941,19 +1191,68 @@ export async function cancelarReservaClienteAsync(codigo, telefono) {
   return consultarReservaClienteAsync(cod, tel);
 }
 
+export async function cargarServiciosAsync({ incluirInactivos = false } = {}) {
+  if (!esModoSupabase()) return obtenerServiciosCatalogo({ incluirInactivos });
+  try {
+    const lista = await adaptador.listarServicios({ incluirInactivos });
+    if (Array.isArray(lista) && lista.length > 0) {
+      serviciosCatalogo.splice(0, serviciosCatalogo.length, ...lista);
+    }
+  } catch (err) {
+    console.warn('No se pudieron cargar servicios desde Supabase:', err.message);
+  }
+  return obtenerServiciosCatalogo({ incluirInactivos });
+}
+
+export async function guardarServicioBarberoAsync(servicio) {
+  const id = sanitizarTexto(servicio.id || servicio.nombre, 50)
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const nombre = sanitizarTexto(servicio.nombre, 60);
+  const duracionMinutos = Math.max(5, Math.min(240, Math.round(Number(servicio.duracionMinutos) || 30)));
+  const precio = Math.max(0, Math.round(Number(servicio.precio) || 0));
+  const descripcion = sanitizarTexto(servicio.descripcion || '', 200);
+  const activo = servicio.activo !== false;
+  if (!id || nombre.length < 2) throw new Error('Nombre de servicio inválido.');
+
+  const limpio = { id, nombre, duracionMinutos, precio, descripcion, activo };
+  if (esModoSupabase()) {
+    const guardado = await adaptador.guardarServicio(limpio);
+    const idx = serviciosCatalogo.findIndex((s) => s.id === guardado.id);
+    if (idx >= 0) serviciosCatalogo[idx] = guardado;
+    else serviciosCatalogo.push(guardado);
+    return guardado;
+  }
+  const idx = serviciosCatalogo.findIndex((s) => s.id === limpio.id);
+  if (idx >= 0) serviciosCatalogo[idx] = limpio;
+  else serviciosCatalogo.push(limpio);
+  return limpio;
+}
+
+export async function alternarActivoServicioAsync(id, activo) {
+  if (esModoSupabase()) {
+    await adaptador.alternarActivoServicio(id, activo);
+  }
+  const idx = serviciosCatalogo.findIndex((s) => s.id === id);
+  if (idx >= 0) serviciosCatalogo[idx].activo = Boolean(activo);
+  return true;
+}
+
 /**
- * Envía un ticket al Buzón Privado de Soporte (soporte_tickets)
+ * Envía un ticket al Buzón Privado de Soporte (soporte_tickets + Telegram/Radar)
  */
-export async function enviarTicketSoporteAsync({ origen, mensaje, contactoOpcional = '', pagina = '' }) {
+export async function enviarTicketSoporteAsync({ origen, categoria = 'falla', mensaje, contactoOpcional = '', pagina = '' }) {
   const origenVal = origen === 'barbero' ? 'barbero' : 'cliente';
-  const msg = sanitizarTexto(mensaje, 600);
+  const cat = sanitizarTexto(categoria || 'falla', 40) || 'falla';
+  const msg = sanitizarTexto(mensaje, 400);
   if (msg.length < 5) {
     throw new Error('Describe el problema con al menos 5 caracteres.');
   }
   const contacto = sanitizarTexto(contactoOpcional, 80);
   const pag = sanitizarTexto(pagina, 120);
   if (!esModoSupabase()) return { ok: true, local: true };
-  return adaptador.enviarTicketSoporte({ origen: origenVal, mensaje: msg, contactoOpcional: contacto, pagina: pag });
+  return adaptador.enviarTicketSoporte({ origen: origenVal, categoria: cat, mensaje: msg, contactoOpcional: contacto, pagina: pag });
 }
 
 /**
@@ -984,6 +1283,7 @@ export function inicializarModalSoporte({ defaultOrigen = 'cliente', onToast = (
   const form = document.getElementById('soporteForm');
   const btnCerrar = document.getElementById('btnCerrarSoporte');
   const selOrigen = document.getElementById('soporteOrigen');
+  const selCategoria = document.getElementById('soporteCategoria');
   const txtMensaje = document.getElementById('soporteMensaje');
   const inpContacto = document.getElementById('soporteContacto');
   const btnEnviar = document.getElementById('btnEnviarSoporte');
@@ -994,6 +1294,7 @@ export function inicializarModalSoporte({ defaultOrigen = 'cliente', onToast = (
 
   const abrir = () => {
     if (selOrigen) selOrigen.value = defaultOrigen === 'barbero' ? 'barbero' : 'cliente';
+    if (selCategoria) selCategoria.value = 'falla';
     modal.classList.add('active');
     if (txtMensaje) txtMensaje.focus();
   };
@@ -1015,6 +1316,7 @@ export function inicializarModalSoporte({ defaultOrigen = 'cliente', onToast = (
     }
 
     const origen = selOrigen?.value || defaultOrigen;
+    const categoria = selCategoria?.value || 'falla';
     const mensaje = txtMensaje?.value.trim() || '';
     const contactoOpcional = inpContacto?.value.trim() || '';
     if (mensaje.length < 5) {
@@ -1026,6 +1328,7 @@ export function inicializarModalSoporte({ defaultOrigen = 'cliente', onToast = (
     try {
       await enviarTicketSoporteAsync({
         origen,
+        categoria,
         mensaje,
         contactoOpcional,
         pagina: window.location.pathname || ''
@@ -1101,6 +1404,35 @@ export async function actualizarEstadoReservaAsync(id, nuevoEstado) {
   return actualizarReservaAsync(id, { estado: nuevoEstado });
 }
 
+export async function eliminarReservaAsync(id) {
+  if (!esModoSupabase()) {
+    const restantes = obtenerReservas().filter((r) => r.id !== id);
+    guardarReservas(restantes);
+    return true;
+  }
+  return adaptador.eliminarReserva(id);
+}
+
+export async function obtenerPistaBarberoAsync(email) {
+  if (!esModoSupabase()) return '';
+  return adaptador.obtenerPistaBarbero(email);
+}
+
+export async function obtenerPerfilBarberoAsync() {
+  if (!esModoSupabase()) return null;
+  return adaptador.obtenerPerfilBarbero();
+}
+
+export async function actualizarCuentaBarberoAsync(datos) {
+  if (!esModoSupabase()) throw new Error('Disponible solo en modo Supabase.');
+  return adaptador.actualizarCuentaBarbero(datos);
+}
+
+export async function solicitarRestablecimientoPasswordAsync(email) {
+  if (!esModoSupabase()) throw new Error('Disponible solo en modo Supabase.');
+  return adaptador.solicitarRestablecimientoPassword(email);
+}
+
 export async function alternarBloqueoHoraAsync(fecha, hora, actualmenteBloqueada) {
   if (!esModoSupabase()) return alternarBloqueoHora(fecha, hora);
   if (!RE_FECHA.test(String(fecha)) || !RE_HORA.test(String(hora)) || !generarSlotsDisponibles().includes(hora)) {
@@ -1171,7 +1503,7 @@ export function validarReserva(datos, { modoBarbero = false } = {}) {
   const email = sanitizarTexto(datos.email, 120);
   if (email && !RE_EMAIL.test(email)) throw new Error('Correo electrónico inválido.');
 
-  const servicio = SERVICIOS.find((s) => s.id === datos.servicioId);
+  const servicio = buscarServicioPorId(datos.servicioId);
   if (!servicio) throw new Error('Servicio inválido.');
 
   const fecha = String(datos.fecha ?? '');
@@ -1188,10 +1520,10 @@ export function validarReserva(datos, { modoBarbero = false } = {}) {
   if (!modoBarbero && !esHoraEnHorarioAtencion(hora)) {
     throw new Error(`Horario fuera del horario de atención (${HORARIOS_CONFIG.apertura} a ${HORARIOS_CONFIG.cierreFlexible}).`);
   }
-  const hoyISO = formatearFechaISO(new Date());
+  const hoyISO = hoyLocalISO();
   const max = new Date();
   max.setDate(max.getDate() + 60);
-  if (fecha < hoyISO || fecha > formatearFechaISO(max)) throw new Error('Fecha fuera del rango permitido.');
+  if (fecha < hoyISO || fecha > hoyLocalISO(max)) throw new Error('Fecha fuera del rango permitido.');
 
   const durRaw = Number(datos.duracionMinutos);
   const duracionMinutos = Number.isFinite(durRaw) && durRaw >= 10 && durRaw <= 180
@@ -1203,7 +1535,33 @@ export function validarReserva(datos, { modoBarbero = false } = {}) {
     notas = aplicarDuracionEnNotas(notas, duracionMinutos);
   }
 
-  return { cliente, telefono, email, servicioId: servicio.id, fecha, hora, duracionMinutos, notas };
+  const modalidad = datos.modalidad === 'domicilio' ? 'domicilio' : 'barberia';
+  let domicilioDireccion = '';
+  let domicilioDistanciaKm = 0;
+  let domicilioRecargo = 0;
+  if (modalidad === 'domicilio') {
+    domicilioDireccion = sanitizarTexto(datos.domicilioDireccion, 200);
+    if (domicilioDireccion.length < 4) {
+      throw new Error('Ingresa tu dirección o referencia para el servicio a domicilio.');
+    }
+    domicilioDistanciaKm = Math.max(0, Math.min(30, Math.round((Number(datos.domicilioDistanciaKm) || 0) * 100) / 100));
+    domicilioRecargo = calcularRecargoDomicilio(domicilioDistanciaKm);
+  }
+
+  return {
+    cliente,
+    telefono,
+    email,
+    servicioId: servicio.id,
+    fecha,
+    hora,
+    duracionMinutos,
+    notas,
+    modalidad,
+    domicilioDireccion,
+    domicilioDistanciaKm,
+    domicilioRecargo
+  };
 }
 
 /* ==========================================================================
