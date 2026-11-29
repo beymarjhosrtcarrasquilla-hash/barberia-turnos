@@ -1911,9 +1911,17 @@ export function inicializarContactoNegocio() {
   });
   document.querySelectorAll('[data-negocio-wa]').forEach((el) => {
     if (whatsappActivoState.whatsappUrl) el.href = whatsappActivoState.whatsappUrl;
+    if (whatsappActivoState.telefonoVisible) {
+      el.title = `WhatsApp (${whatsappActivoState.telefonoVisible})`;
+      el.setAttribute('aria-label', `Escribir por WhatsApp (${whatsappActivoState.telefonoVisible})`);
+    }
   });
   document.querySelectorAll('[data-negocio-ig]').forEach((el) => {
     if (NEGOCIO_CONFIG.instagramUrl) el.href = NEGOCIO_CONFIG.instagramUrl;
+    if (NEGOCIO_CONFIG.instagram) {
+      el.title = `Instagram (${NEGOCIO_CONFIG.instagram})`;
+      el.setAttribute('aria-label', `Instagram ${NEGOCIO_CONFIG.instagram}`);
+    }
   });
   document.querySelectorAll('[data-negocio-maps]').forEach((el) => {
     if (NEGOCIO_CONFIG.mapsUrl) el.href = NEGOCIO_CONFIG.mapsUrl;
@@ -1950,6 +1958,9 @@ export function inicializarModalSoporte({ defaultOrigen = 'cliente', onToast = (
   if (btnCerrar) btnCerrar.addEventListener('click', cerrar);
   modal.addEventListener('click', (e) => {
     if (e.target === modal) cerrar();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('active')) cerrar();
   });
 
   form.addEventListener('submit', async (e) => {

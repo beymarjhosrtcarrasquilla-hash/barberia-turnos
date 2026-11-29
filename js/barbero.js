@@ -745,6 +745,14 @@ function configurarEventosAgenda() {
   btnCerrarModalManual.addEventListener('click', () => {
     modalManual.classList.remove('active');
   });
+  modalManual.addEventListener('click', (e) => {
+    if (e.target === modalManual) modalManual.classList.remove('active');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modalManual.classList.contains('active')) {
+      modalManual.classList.remove('active');
+    }
+  });
 
   formManual.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2579,6 +2587,7 @@ function configurarEventosCuenta() {
     if (e.key !== 'Escape') return;
     if (modalDatosCtrl.modal?.classList.contains('active')) modalDatosCtrl.cerrar();
     if (modalHorarioCtrl.modal?.classList.contains('active')) modalHorarioCtrl.cerrar();
+    if (modalQr?.classList.contains('active')) modalQr.classList.remove('active');
   });
 
   const formHorario = document.getElementById('formHorarioSemanal');

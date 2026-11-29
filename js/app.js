@@ -144,6 +144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     sincronizarHorarioSemanalAsync(),
     sincronizarEstadoBarberoCliente()
   ]);
+  inicializarContactoNegocio();
   renderizarServicios();
   await renderizarSlotsHorarios();
   actualizarResumen();
@@ -1454,6 +1455,9 @@ function configurarEventosFormulario() {
 
       // Limpiar formulario y refrescar slots
       bookingForm.reset();
+      const fechaRestaurada = obtenerFechaInicialValida();
+      estadoReserva.fechaSeleccionada = fechaRestaurada;
+      if (fechaInput) fechaInput.value = fechaRestaurada;
       estadoReserva.servicioSeleccionado = null;
       estadoReserva.horaSeleccionada = null;
       estadoReserva.horaOcupadaSeleccionada = null;
@@ -1469,8 +1473,16 @@ function configurarEventosFormulario() {
     }
   });
 
-  btnCerrarModal.addEventListener('click', () => {
+  btnCerrarModal?.addEventListener('click', () => {
     confirmacionModal.classList.remove('active');
+  });
+  confirmacionModal?.addEventListener('click', (e) => {
+    if (e.target === confirmacionModal) confirmacionModal.classList.remove('active');
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && confirmacionModal?.classList.contains('active')) {
+      confirmacionModal.classList.remove('active');
+    }
   });
 }
 
