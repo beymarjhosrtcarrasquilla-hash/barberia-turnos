@@ -73,10 +73,24 @@ export const HORARIOS_CONFIG = {
   diasLaborables: [1, 2, 3, 4, 5, 6] // 0 = Domingo (cerrado)
 };
 
-function horaAMinutos(hora) {
+export function horaAMinutos(hora) {
   if (!RE_HORA.test(String(hora || ''))) return -1;
   const [hh, mm] = String(hora).split(':').map(Number);
   return hh * 60 + mm;
+}
+
+export function minutosAHora(minutos) {
+  const total = Math.max(0, Math.min(23 * 60 + 59, Math.round(minutos)));
+  const hh = String(Math.floor(total / 60)).padStart(2, '0');
+  const mm = String(total % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function sumarMinutosAHora(hora, duracionMinutos = HORARIOS_CONFIG.intervaloMinutos) {
+  const inicio = horaAMinutos(hora);
+  if (inicio < 0) return '';
+  const dur = Math.max(5, Math.min(240, Number(duracionMinutos) || HORARIOS_CONFIG.intervaloMinutos));
+  return minutosAHora(inicio + dur);
 }
 
 export function esHoraEnHorarioAtencion(hora) {
@@ -183,6 +197,42 @@ export function obtenerHorasOcupadasPorFecha(fecha) {
   return reservas
     .filter(r => r.fecha === fecha && r.estado !== 'cancelado')
     .map(r => r.hora);
+}
+
+/**
+ * Construye el detalle de tramos ocupados/bloqueados con hora de fin y duración
+ */
+export function construirOcupacionesDetalle(horasOcupadas = [], horasBloqueadas = [], duracionPorHora = null) {
+  const refMin = HORARIOS_CONFIG.intervaloMinutos || 30;
+  const mapa = new Map();
+
+  horasOcupadas.forEach((h) => {
+    const hora = normalizarHora(h);
+    if (!RE_HORA.test(hora)) return;
+    const durRegistrada = duracionPorHora && duracionPorHora.has(hora) ? duracionPorHora.get(hora) : null;
+    const dur = Number.isFinite(durRegistrada) && durRegistrada >= 10 ? durRegistrada : refMin;
+    mapa.set(hora, {
+      hora,
+      fin: sumarMinutosAHora(hora, dur),
+      duracionMinutos: dur,
+      tipo: 'ocupado',
+      esEstimado: !Number.isFinite(durRegistrada)
+    });
+  });
+
+  horasBloqueadas.forEach((h) => {
+    const hora = normalizarHora(h);
+    if (!RE_HORA.test(hora)) return;
+    mapa.set(hora, {
+      hora,
+      fin: sumarMinutosAHora(hora, refMin),
+      duracionMinutos: refMin,
+      tipo: 'bloqueado',
+      esEstimado: false
+    });
+  });
+
+  return Array.from(mapa.values()).sort((a, b) => a.hora.localeCompare(b.hora));
 }
 
 /* ==========================================================================
@@ -805,10 +855,21 @@ export function esModoSupabase() {
  * ========================================================================== */
 export async function cargarDisponibilidadFecha(fecha) {
   if (!esModoSupabase()) {
+    const horasOcupadas = obtenerHorasOcupadasPorFecha(fecha);
+    const horasBloqueadas = obtenerHorasBloqueadas(fecha);
+    const duracionPorHora = new Map();
+    obtenerReservas()
+      .filter((r) => r.fecha === fecha && r.estado !== 'cancelado')
+      .forEach((r) => {
+        const dur = Number(r.duracionMinutos) || HORARIOS_CONFIG.intervaloMinutos;
+        const prev = duracionPorHora.get(r.hora) || 0;
+        if (dur > prev) duracionPorHora.set(r.hora, dur);
+      });
     return {
       diaCerrado: estaDiaCerrado(fecha),
-      horasOcupadas: obtenerHorasOcupadasPorFecha(fecha),
-      horasBloqueadas: obtenerHorasBloqueadas(fecha)
+      horasOcupadas,
+      horasBloqueadas,
+      ocupacionesDetalle: construirOcupacionesDetalle(horasOcupadas, horasBloqueadas, duracionPorHora)
     };
   }
   const [diasCerrados, horasOcupadas, horasBloqueadas] = await Promise.all([
@@ -819,7 +880,8 @@ export async function cargarDisponibilidadFecha(fecha) {
   return {
     diaCerrado: diasCerrados.includes(fecha),
     horasOcupadas,
-    horasBloqueadas
+    horasBloqueadas,
+    ocupacionesDetalle: construirOcupacionesDetalle(horasOcupadas, horasBloqueadas)
   };
 }
 

@@ -1,8 +1,12 @@
 import {
   NEGOCIO_CONFIG,
   SERVICIOS,
+  HORARIOS_CONFIG,
   generarSlotsDisponibles,
   esHoraEnHorarioAtencion,
+  horaAMinutos,
+  sumarMinutosAHora,
+  construirOcupacionesDetalle,
   cargarDisponibilidadFecha,
   crearReservaAsync,
   consultarReservaClienteAsync,
@@ -29,7 +33,7 @@ const slotsContainer = document.getElementById('slotsContainer');
 const slotsVacioMsg = document.getElementById('slotsVacio');
 const disponibilidadOcupados = document.getElementById('disponibilidadOcupados');
 const horaFlexibleInput = document.getElementById('horaFlexibleInput');
-let disponibilidadFechaActual = { diaCerrado: false, horasOcupadas: [], horasBloqueadas: [] };
+let disponibilidadFechaActual = { diaCerrado: false, horasOcupadas: [], horasBloqueadas: [], ocupacionesDetalle: [] };
 const duracionSelect = document.getElementById('duracionSelect');
 const bookingForm = document.getElementById('bookingForm');
 const btnSubmit = document.getElementById('btnSubmit');
@@ -250,18 +254,22 @@ async function renderizarSlotsHorarios() {
   let diaCerrado = false;
   let horasOcupadas = [];
   let horasBloqueadas = [];
+  let ocupacionesDetalle = [];
   try {
     const disp = await cargarDisponibilidadFecha(fecha);
     diaCerrado = disp.diaCerrado;
-    horasOcupadas = disp.horasOcupadas;
-    horasBloqueadas = disp.horasBloqueadas;
+    horasOcupadas = disp.horasOcupadas || [];
+    horasBloqueadas = disp.horasBloqueadas || [];
+    ocupacionesDetalle = Array.isArray(disp.ocupacionesDetalle)
+      ? disp.ocupacionesDetalle
+      : construirOcupacionesDetalle(horasOcupadas, horasBloqueadas);
   } catch (err) {
     console.warn('Error consultando disponibilidad en Supabase:', err);
     mostrarToast('No se pudo verificar disponibilidad en el servidor.', 'error');
   }
 
   if (diaCerrado) {
-    disponibilidadFechaActual = { diaCerrado: true, horasOcupadas, horasBloqueadas };
+    disponibilidadFechaActual = { diaCerrado: true, horasOcupadas, horasBloqueadas, ocupacionesDetalle: [] };
     if (disponibilidadOcupados) {
       disponibilidadOcupados.innerHTML = '<span class="disp-estado-cerrado">⛔ Día cerrado: el barbero no atiende en esta fecha.</span>';
     }
@@ -273,8 +281,8 @@ async function renderizarSlotsHorarios() {
     return;
   }
 
-  disponibilidadFechaActual = { diaCerrado: false, horasOcupadas, horasBloqueadas };
-  renderizarResumenDisponibilidad(horasOcupadas, horasBloqueadas);
+  disponibilidadFechaActual = { diaCerrado: false, horasOcupadas, horasBloqueadas, ocupacionesDetalle };
+  const tramos = obtenerTramosOcupados();
 
   const todosLosSlots = generarSlotsDisponibles();
 
@@ -291,20 +299,25 @@ async function renderizarSlotsHorarios() {
     btn.className = 'slot-btn';
     btn.textContent = hora;
 
-    const [hh, mm] = hora.split(':').map(Number);
-    const slotMinutos = hh * 60 + mm;
-
-    const esBloqueado = horasBloqueadas.includes(hora);
-    const esOcupado = horasOcupadas.includes(hora);
+    const slotMinutos = horaAMinutos(hora);
+    const tramoCubierto = tramos.find(t => slotMinutos >= t.inicioMin && slotMinutos < t.finMin);
+    const esBloqueado = tramoCubierto ? tramoCubierto.tipo === 'bloqueado' : horasBloqueadas.includes(hora);
+    const esOcupado = tramoCubierto ? tramoCubierto.tipo === 'ocupado' : horasOcupadas.includes(hora);
     const esPasado = (fecha === hoyISO && slotMinutos <= horaActualMinutos);
 
     if (esBloqueado || esOcupado || esPasado) {
       btn.disabled = true;
       if (esBloqueado) {
         btn.classList.add('bloqueado');
-        btn.title = 'Horario bloqueado por el barbero';
+        btn.title = tramoCubierto
+          ? `Bloqueado por el barbero (${tramoCubierto.hora} – ${tramoCubierto.fin}, ${tramoCubierto.duracionMinutos} min)`
+          : 'Horario bloqueado por el barbero';
+      } else if (esOcupado) {
+        btn.title = tramoCubierto
+          ? `Ocupado (${tramoCubierto.hora} – ${tramoCubierto.fin}, ${tramoCubierto.duracionMinutos} min)`
+          : 'Horario ocupado';
       } else {
-        btn.title = esOcupado ? 'Horario ocupado' : 'Horario ya transcurrido';
+        btn.title = 'Horario ya transcurrido';
       }
     } else {
       if (!primerDisponible && !estadoReserva.horaSeleccionada) {
@@ -315,6 +328,7 @@ async function renderizarSlotsHorarios() {
         btn.classList.add('selected');
         estadoReserva.horaSeleccionada = hora;
         if (horaFlexibleInput) horaFlexibleInput.value = hora;
+        renderizarResumenDisponibilidad();
         actualizarResumen();
       });
     }
@@ -340,29 +354,151 @@ async function renderizarSlotsHorarios() {
     horaFlexibleInput.value = estadoReserva.horaSeleccionada;
   }
 
+  renderizarResumenDisponibilidad();
   actualizarResumen();
 }
 
-function renderizarResumenDisponibilidad(horasOcupadas = [], horasBloqueadas = []) {
-  if (!disponibilidadOcupados) return;
-  const mapa = new Map();
-  horasOcupadas.forEach(h => mapa.set(h, 'ocupado'));
-  horasBloqueadas.forEach(h => mapa.set(h, 'bloqueado'));
+function obtenerTramosOcupados() {
+  const detalle = Array.isArray(disponibilidadFechaActual.ocupacionesDetalle) && disponibilidadFechaActual.ocupacionesDetalle.length > 0
+    ? disponibilidadFechaActual.ocupacionesDetalle
+    : construirOcupacionesDetalle(disponibilidadFechaActual.horasOcupadas, disponibilidadFechaActual.horasBloqueadas);
 
-  const items = Array.from(mapa.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  if (items.length === 0) {
-    disponibilidadOcupados.innerHTML = '<span class="disp-estado-libre">✅ Todo el rango (09:00 – 20:00) está libre por ahora. Puedes pedir cualquier hora.</span>';
+  return detalle
+    .map((item) => {
+      const inicioMin = horaAMinutos(item.hora);
+      const dur = Number(item.duracionMinutos) || HORARIOS_CONFIG.intervaloMinutos || 30;
+      const finMin = inicioMin + dur;
+      return {
+        ...item,
+        duracionMinutos: dur,
+        fin: item.fin || sumarMinutosAHora(item.hora, dur),
+        inicioMin,
+        finMin
+      };
+    })
+    .filter((t) => t.inicioMin >= 0)
+    .sort((a, b) => a.inicioMin - b.inicioMin);
+}
+
+function buscarConflictoHorario(hora, duracionMinutos = 30, tramos = obtenerTramosOcupados()) {
+  const inicio = horaAMinutos(hora);
+  if (inicio < 0) return null;
+  const dur = Math.max(10, Number(duracionMinutos) || 30);
+  const fin = inicio + dur;
+
+  const tramoDentro = tramos.find((t) => inicio >= t.inicioMin && inicio < t.finMin);
+  if (tramoDentro) {
+    return { tipo: 'dentro', tramo: tramoDentro, libreDesde: tramoDentro.fin };
+  }
+  const tramoCruce = tramos.find((t) => inicio < t.finMin && fin > t.inicioMin);
+  if (tramoCruce) {
+    return { tipo: 'cruce', tramo: tramoCruce, libreDesde: tramoCruce.fin };
+  }
+  return null;
+}
+
+function renderizarLineaJornada(tramos) {
+  const minInicio = horaAMinutos(HORARIOS_CONFIG.apertura);
+  const minFin = horaAMinutos(HORARIOS_CONFIG.cierreFlexible || HORARIOS_CONFIG.cierre);
+  const totalMin = Math.max(60, minFin - minInicio);
+
+  const clampPct = (val) => Math.max(0, Math.min(100, val));
+  const segsTramos = tramos.map((t) => {
+    const left = clampPct(((t.inicioMin - minInicio) / totalMin) * 100);
+    const right = clampPct(((t.finMin - minInicio) / totalMin) * 100);
+    const width = Math.max(1.2, right - left);
+    const clase = t.tipo === 'bloqueado' ? 'is-bloqueado' : 'is-ocupado';
+    const etiqueta = `${t.hora} – ${t.fin} (${t.duracionMinutos} min${t.tipo === 'bloqueado' ? ' · bloqueo' : ''})`;
+    return `<span class="timeline-seg ${clase}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="${escaparHTML(etiqueta)}"></span>`;
+  }).join('');
+
+  let segSeleccion = '';
+  const horaSel = estadoReserva.horaSeleccionada;
+  if (horaSel && esHoraEnHorarioAtencion(horaSel)) {
+    const selIni = horaAMinutos(horaSel);
+    const selFin = selIni + (Number(estadoReserva.duracionSeleccionada) || 30);
+    const left = clampPct(((selIni - minInicio) / totalMin) * 100);
+    const right = clampPct(((selFin - minInicio) / totalMin) * 100);
+    const width = Math.max(1.5, right - left);
+    const finStr = sumarMinutosAHora(horaSel, estadoReserva.duracionSeleccionada);
+    segSeleccion = `<span class="timeline-seg is-seleccion" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="Tu selección: ${escaparHTML(horaSel)} – ${escaparHTML(finStr)} (${estadoReserva.duracionSeleccionada} min)"></span>`;
+  }
+
+  return `
+    <div class="disponibilidad-timeline-wrap">
+      <div class="disponibilidad-timeline" role="img" aria-label="Línea visual de disponibilidad de 09:00 a 20:00">
+        ${segsTramos}
+        ${segSeleccion}
+      </div>
+      <div class="timeline-ticks">
+        <span>09:00</span>
+        <span>12:00</span>
+        <span>15:00</span>
+        <span>18:00</span>
+        <span>20:00</span>
+      </div>
+      <div class="timeline-legend">
+        <span><i class="legend-dot is-libre"></i> Libre</span>
+        <span><i class="legend-dot is-ocupado"></i> Ocupado</span>
+        <span><i class="legend-dot is-bloqueado"></i> Bloqueado</span>
+        ${horaSel ? '<span><i class="legend-dot is-seleccion"></i> Tu hora</span>' : ''}
+      </div>
+    </div>
+  `;
+}
+
+function renderizarEstadoHoraConsultada(tramos) {
+  const horaConsultada = estadoReserva.horaSeleccionada || String(horaFlexibleInput?.value || '').slice(0, 5);
+  const dur = Number(estadoReserva.duracionSeleccionada) || 30;
+  if (!horaConsultada || !esHoraEnHorarioAtencion(horaConsultada)) {
+    return '<div class="disp-tip">Selecciona un bloque o escribe tu hora flexible entre 09:00 y 20:00.</div>';
+  }
+
+  const finConsultado = sumarMinutosAHora(horaConsultada, dur);
+  const conflicto = buscarConflictoHorario(horaConsultada, dur, tramos);
+  if (conflicto) {
+    const { tramo, libreDesde, tipo } = conflicto;
+    const motivo = tramo.tipo === 'bloqueado' ? 'bloqueo del barbero' : 'turno ocupado';
+    const detalle = tipo === 'dentro'
+      ? `<strong>${escaparHTML(horaConsultada)}</strong> cae dentro de un ${motivo} (<strong>${escaparHTML(tramo.hora)} – ${escaparHTML(tramo.fin)}</strong>, ${tramo.duracionMinutos} min).`
+      : `<strong>${escaparHTML(horaConsultada)} – ${escaparHTML(finConsultado)}</strong> (${dur} min) se cruza con un ${motivo} (<strong>${escaparHTML(tramo.hora)} – ${escaparHTML(tramo.fin)}</strong>).`;
+    return `<div class="disponibilidad-consulta-estado is-warn">⚠️ ${detalle} Barbero libre desde las <strong>${escaparHTML(libreDesde)}</strong>.</div>`;
+  }
+
+  return `<div class="disponibilidad-consulta-estado is-ok">✅ <strong>${escaparHTML(horaConsultada)} – ${escaparHTML(finConsultado)}</strong> (${dur} min) está disponible.</div>`;
+}
+
+function renderizarResumenDisponibilidad() {
+  if (!disponibilidadOcupados) return;
+  if (disponibilidadFechaActual.diaCerrado) {
+    disponibilidadOcupados.innerHTML = '<span class="disp-estado-cerrado">⛔ Día cerrado: el barbero no atiende en esta fecha.</span>';
     return;
   }
 
-  const chips = items.map(([hora, tipo]) => (
-    `<span class="ocupado-chip ${tipo === 'bloqueado' ? 'is-bloqueado' : ''}">${escaparHTML(hora)} (${tipo})</span>`
-  )).join('');
+  const tramos = obtenerTramosOcupados();
+  const timelineHtml = renderizarLineaJornada(tramos);
+  const estadoHtml = renderizarEstadoHoraConsultada(tramos);
+
+  if (tramos.length === 0) {
+    disponibilidadOcupados.innerHTML = `
+      <span class="disp-estado-libre">✅ Todo el rango (09:00 – 20:00) está libre por ahora. Puedes pedir cualquier hora.</span>
+      ${timelineHtml}
+      ${estadoHtml}
+    `;
+    return;
+  }
+
+  const chips = tramos.map((t) => {
+    const sufijoTipo = t.tipo === 'bloqueado' ? ' · bloqueo' : '';
+    const prefijoEst = t.esEstimado ? '~' : '';
+    return `<span class="ocupado-chip ${t.tipo === 'bloqueado' ? 'is-bloqueado' : ''}">${escaparHTML(t.hora)} – ${escaparHTML(t.fin)} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo})</span>`;
+  }).join('');
 
   disponibilidadOcupados.innerHTML = `
-    <div class="disp-label">⛔ Momentos ocupados / no disponibles este día:</div>
+    <div class="disp-label">⛔ Tramos ocupados / no disponibles este día:</div>
     <div class="disponibilidad-chips">${chips}</div>
-    <div class="disp-tip">Elige cualquier otro horario libre entre 09:00 y 20:00.</div>
+    ${timelineHtml}
+    ${estadoHtml}
   `;
 }
 
@@ -404,24 +540,29 @@ function configurarEventosFormulario() {
       if (!hora) {
         estadoReserva.horaSeleccionada = null;
         document.querySelectorAll('.slot-btn').forEach(b => b.classList.remove('selected'));
+        renderizarResumenDisponibilidad();
         actualizarResumen();
         return;
       }
       if (disponibilidadFechaActual.diaCerrado) {
         mostrarToast('La barbería no atiende en esta fecha (día cerrado).', 'error');
         estadoReserva.horaSeleccionada = null;
+        renderizarResumenDisponibilidad();
         actualizarResumen();
         return;
       }
       if (!esHoraEnHorarioAtencion(hora)) {
         mostrarToast('Elige una hora entre 09:00 y 20:00.', 'error');
         estadoReserva.horaSeleccionada = null;
+        renderizarResumenDisponibilidad();
         actualizarResumen();
         return;
       }
-      if (disponibilidadFechaActual.horasOcupadas.includes(hora) || disponibilidadFechaActual.horasBloqueadas.includes(hora)) {
-        mostrarToast('Esa hora ya está ocupada o bloqueada. Elige otro momento libre.', 'error');
+      const conflicto = buscarConflictoHorario(hora, estadoReserva.duracionSeleccionada);
+      if (conflicto && conflicto.tipo === 'dentro') {
+        mostrarToast(`Esa hora cae en un tramo no disponible (${conflicto.tramo.hora} – ${conflicto.tramo.fin}). Libre desde las ${conflicto.libreDesde}.`, 'error');
         estadoReserva.horaSeleccionada = null;
+        renderizarResumenDisponibilidad();
         actualizarResumen();
         return;
       }
@@ -431,6 +572,7 @@ function configurarEventosFormulario() {
       if (estadoReserva.fechaSeleccionada === hoyISO && (hh * 60 + mm) <= (ahora.getHours() * 60 + ahora.getMinutes())) {
         mostrarToast('Esa hora ya pasó hoy. Elige una hora posterior.', 'error');
         estadoReserva.horaSeleccionada = null;
+        renderizarResumenDisponibilidad();
         actualizarResumen();
         return;
       }
@@ -438,6 +580,10 @@ function configurarEventosFormulario() {
         b.classList.toggle('selected', b.textContent === hora && !b.disabled);
       });
       estadoReserva.horaSeleccionada = hora;
+      if (conflicto && conflicto.tipo === 'cruce') {
+        mostrarToast(`Aviso: tu duración (${estadoReserva.duracionSeleccionada} min) se cruza con ${conflicto.tramo.hora} – ${conflicto.tramo.fin}.`, 'warning');
+      }
+      renderizarResumenDisponibilidad();
       actualizarResumen();
     });
   }
@@ -446,6 +592,7 @@ function configurarEventosFormulario() {
     duracionSelect.addEventListener('change', () => {
       const dur = Number(duracionSelect.value);
       estadoReserva.duracionSeleccionada = Number.isFinite(dur) ? dur : 30;
+      renderizarResumenDisponibilidad();
       actualizarResumen();
     });
   }
