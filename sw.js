@@ -1,4 +1,4 @@
-const CACHE_NAME = 'frankbarber-cache-v24';
+const CACHE_NAME = 'frankbarber-cache-v25';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -42,10 +42,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navegación (incluye rutas limpias de Cloudflare Pages como /barbero y /)
-  if (event.request.mode === 'navigate') {
+  const parsedUrl = new URL(url);
+  const esMismoOrigen = parsedUrl.origin === self.location.origin;
+  const esRecursoApp = esMismoOrigen && /\.(html|js|css|json)(\?.*)?$/i.test(parsedUrl.pathname);
+
+  // Navegación y recursos de la app (.html, .js, .css, .json): Network-First para evitar caché obsoleta
+  if (event.request.mode === 'navigate' || esRecursoApp) {
     event.respondWith(
-      fetch(event.request).then((networkResponse) => {
+      fetch(event.request, { cache: 'no-cache' }).then((networkResponse) => {
         if (networkResponse && networkResponse.status === 200 && !networkResponse.redirected) {
           const copy = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
@@ -54,11 +58,13 @@ self.addEventListener('fetch', (event) => {
       }).catch(async () => {
         const cached = await caches.match(event.request);
         if (cached) return cached;
-        const pathname = new URL(url).pathname;
-        if (pathname.endsWith('/barbero') || pathname.endsWith('/barbero.html')) {
-          return caches.match('./barbero.html');
+        if (event.request.mode === 'navigate') {
+          if (parsedUrl.pathname.endsWith('/barbero') || parsedUrl.pathname.endsWith('/barbero.html')) {
+            return caches.match('./barbero.html');
+          }
+          return caches.match('./index.html');
         }
-        return caches.match('./index.html');
+        return new Response('Sin conexión', { status: 503, statusText: 'Offline' });
       })
     );
     return;

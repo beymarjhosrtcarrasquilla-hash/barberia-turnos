@@ -35,7 +35,8 @@ import {
   escaparHTML,
   guardarSesionBarbero,
   inicializarContactoNegocio,
-  inicializarModalSoporte
+  inicializarModalSoporte,
+  registrarServiceWorkerActualizable
 } from './storage.js';
 
 // Estado del panel del barbero
@@ -129,6 +130,7 @@ const bloqueoSubtitulo = document.getElementById('bloqueoSubtitulo');
  * Inicialización
  */
 document.addEventListener('DOMContentLoaded', () => {
+  estadoPanel.fechaActual = hoyLocalISO();
   verificarAutenticacion();
   configurarEventosAuth();
   configurarPestanasBarbero();
@@ -234,6 +236,8 @@ async function verificarAutenticacion() {
     authSection.style.display = 'none';
     adminContent.style.display = 'block';
     actualizarCabeceraBarbero(true);
+    if (fechaFiltroInput) fechaFiltroInput.value = estadoPanel.fechaActual;
+    actualizarTextoFechaTitulo();
     await cargarServiciosAsync({ incluirInactivos: true });
     poblarSelectServiciosManual();
     renderizarServiciosBarbero();
@@ -523,9 +527,11 @@ function configurarEventosAgenda() {
     cambiarDia(1);
   });
 
-  btnHoy.addEventListener('click', () => {
-    seleccionarFechaAgenda(formatearFechaISO(new Date()));
-  });
+  if (btnHoy) {
+    btnHoy.addEventListener('click', () => {
+      seleccionarFechaAgenda(hoyLocalISO());
+    });
+  }
 
   if (filtroAlcanceSelect) {
     filtroAlcanceSelect.addEventListener('change', (e) => {
@@ -641,9 +647,9 @@ function configurarEventosAgenda() {
 }
 
 function cambiarDia(offset) {
-  const d = new Date(estadoPanel.fechaActual + 'T00:00:00');
+  const d = new Date(estadoPanel.fechaActual + 'T12:00:00');
   d.setDate(d.getDate() + offset);
-  seleccionarFechaAgenda(formatearFechaISO(d));
+  seleccionarFechaAgenda(hoyLocalISO(d));
 }
 
 function actualizarTextoFechaTitulo() {
@@ -778,11 +784,10 @@ function normalizarTelefonoWhatsApp(telefono) {
 }
 
 function formatearEtiquetaFechaSolicitud(fechaISO) {
-  const hoy = new Date();
-  const hoyISO = formatearFechaISO(hoy);
-  const manana = new Date(hoy);
+  const hoyISO = hoyLocalISO();
+  const manana = new Date(`${hoyISO}T12:00:00`);
   manana.setDate(manana.getDate() + 1);
-  const mananaISO = formatearFechaISO(manana);
+  const mananaISO = hoyLocalISO(manana);
   if (fechaISO === hoyISO) return `Hoy (${fechaISO})`;
   if (fechaISO === mananaISO) return `Mañana (${fechaISO})`;
   return fechaISO;
@@ -1062,7 +1067,7 @@ function renderizarListaTurnos(turnos) {
       <div class="turno-client">
         <div class="turno-client-top">
           <span class="turno-client-name">${esc(t.cliente)}</span>
-          <span class="tag-badge ${estadoSeguro}">${esc(estadoSeguro === 'completado' ? 'atendido' : estadoSeguro)}</span>
+          <span class="tag-badge ${estadoSeguro}">${esc(estadoSeguro === 'completado' ? 'Completado' : estadoSeguro)}</span>
           ${esDomicilio ? '<span class="tag-badge domicilio">🛵 Domicilio</span>' : ''}
         </div>
         <div class="turno-client-contact">
@@ -1184,11 +1189,17 @@ function renderizarListaTurnos(turnos) {
     if (btnElim) {
       btnElim.addEventListener('click', async () => {
         if (!confirm(`¿Eliminar definitivamente el turno cancelado de ${t.cliente} (${t.fecha} ${t.hora})?`)) return;
+        btnElim.disabled = true;
         try {
           await eliminarReservaAsync(t.id);
+          const idStr = String(t.id);
+          todasReservasCache = todasReservasCache.filter((r) => String(r.id) !== idStr);
+          estadoPanel.seleccionados.delete(idStr);
+          card.remove();
           mostrarToast(`Turno de ${t.cliente} eliminado.`, 'info');
           await cargarTurnos();
         } catch (err) {
+          btnElim.disabled = false;
           mostrarToast(err.message, 'error');
         }
       });
@@ -1282,6 +1293,7 @@ function poblarSelectServiciosManual() {
  * ========================================================================== */
 
 function configurarPestanasBarbero() {
+  const tabsContainer = document.getElementById('barberoTabs');
   const tabs = document.querySelectorAll('#barberoTabs .barbero-tab');
   const paneles = {
     agenda: document.getElementById('tabAgenda'),
@@ -1289,26 +1301,55 @@ function configurarPestanasBarbero() {
     servicios: document.getElementById('tabServicios'),
     cuenta: document.getElementById('tabCuenta')
   };
+
+  const activarPestana = (target = 'agenda') => {
+    estadoPanel.tabActiva = target;
+    tabs.forEach((b) => {
+      const activo = b.dataset.tab === target;
+      b.classList.toggle('active', activo);
+      b.setAttribute('aria-selected', activo ? 'true' : 'false');
+    });
+    Object.entries(paneles).forEach(([k, el]) => {
+      if (!el) return;
+      const activo = k === target;
+      el.hidden = !activo;
+      if (activo) {
+        el.removeAttribute('hidden');
+        el.style.display = 'block';
+      } else {
+        el.setAttribute('hidden', '');
+        el.style.display = 'none';
+      }
+      el.classList.toggle('active', activo);
+    });
+    if (target === 'agenda') actualizarTextoFechaTitulo();
+    if (target === 'ganancias') renderizarGanancias();
+    if (target === 'servicios') {
+      renderizarServiciosBarbero();
+      cargarServiciosAsync({ incluirInactivos: true })
+        .then(() => {
+          poblarSelectServiciosManual();
+          renderizarServiciosBarbero();
+        })
+        .catch(() => {});
+    }
+    if (target === 'cuenta') cargarDatosCuentaBarbero();
+  };
+
   tabs.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const target = btn.dataset.tab || 'agenda';
-      estadoPanel.tabActiva = target;
-      tabs.forEach((b) => {
-        const activo = b.dataset.tab === target;
-        b.classList.toggle('active', activo);
-        b.setAttribute('aria-selected', activo ? 'true' : 'false');
-      });
-      Object.entries(paneles).forEach(([k, el]) => {
-        if (!el) return;
-        const activo = k === target;
-        el.hidden = !activo;
-        el.classList.toggle('active', activo);
-      });
-      if (target === 'ganancias') renderizarGanancias();
-      if (target === 'servicios') renderizarServiciosBarbero();
-      if (target === 'cuenta') cargarDatosCuentaBarbero();
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      activarPestana(btn.dataset.tab || 'agenda');
     });
   });
+
+  if (tabsContainer) {
+    tabsContainer.addEventListener('click', (e) => {
+      const btn = e.target.closest('.barbero-tab');
+      if (!btn) return;
+      activarPestana(btn.dataset.tab || 'agenda');
+    });
+  }
 }
 
 function configurarEventosBloqueoColapsable() {
@@ -1356,7 +1397,7 @@ function renderizarGanancias() {
     const d = new Date(`${hoy}T12:00:00`);
     const diaSem = d.getDay() === 0 ? 7 : d.getDay();
     d.setDate(d.getDate() - (diaSem - 1));
-    desde = formatearFechaISO(d);
+    desde = hoyLocalISO(d);
   } else if (estadoPanel.periodoGanancias === 'mes') {
     desde = `${hoy.slice(0, 7)}-01`;
   } else if (estadoPanel.periodoGanancias === 'personalizado') {
@@ -1713,9 +1754,5 @@ function mostrarToast(mensaje, tipo = 'info') {
 }
 
 function registrarServiceWorker() {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(err => {
-      console.log('ServiceWorker barbero no disponible:', err);
-    });
-  }
+  registrarServiceWorkerActualizable();
 }

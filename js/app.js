@@ -19,7 +19,8 @@ import {
   formatearCOP,
   escaparHTML,
   inicializarContactoNegocio,
-  inicializarModalSoporte
+  inicializarModalSoporte,
+  registrarServiceWorkerActualizable
 } from './storage.js';
 
 // Estado de la reserva en curso
@@ -1117,9 +1118,5 @@ function mostrarToast(mensaje, tipo = 'info') {
  * Registra el Service Worker para capacidad offline y PWA
  */
 function registrarServiceWorker() {
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(err => {
-      console.log('ServiceWorker no disponible en este contexto:', err);
-    });
-  }
+  registrarServiceWorkerActualizable();
 }

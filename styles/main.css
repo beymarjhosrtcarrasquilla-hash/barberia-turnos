@@ -1955,8 +1955,20 @@ footer {
   color: #111;
 }
 
-.barbero-tab-panel[hidden] {
+.hidden {
+  display: none !important;
+}
+
+.barbero-tab-panel {
   display: none;
+}
+
+.barbero-tab-panel.active {
+  display: block;
+}
+
+.barbero-tab-panel[hidden] {
+  display: none !important;
 }
 
 .pista-password-box {

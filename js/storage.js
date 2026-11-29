@@ -1406,7 +1406,8 @@ export async function actualizarEstadoReservaAsync(id, nuevoEstado) {
 
 export async function eliminarReservaAsync(id) {
   if (!esModoSupabase()) {
-    const restantes = obtenerReservas().filter((r) => r.id !== id);
+    const idStr = String(id);
+    const restantes = obtenerReservas().filter((r) => String(r.id) !== idStr);
     guardarReservas(restantes);
     return true;
   }
@@ -1670,4 +1671,44 @@ export function guardarSesionBarbero(activa = true) {
 
 export function tieneSesionBarberoActiva() {
   return sessionStorage.getItem(STORAGE_KEYS.SESION_BARBERO) === 'true';
+}
+
+/**
+ * Registra el Service Worker forzando verificación de actualizaciones y recarga limpia al cambiar de versión.
+ */
+export function registrarServiceWorkerActualizable() {
+  if (!('serviceWorker' in navigator)) return;
+
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  let recargando = false;
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || recargando) return;
+    recargando = true;
+    window.location.reload();
+  });
+
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then((registration) => {
+      registration.update().catch(() => {});
+
+      registration.addEventListener('updatefound', () => {
+        const nuevo = registration.installing;
+        if (!nuevo) return;
+        nuevo.addEventListener('statechange', () => {
+          if (nuevo.state === 'installed' && navigator.serviceWorker.controller) {
+            // sw.js ejecuta skipWaiting(); controllerchange recargará la página limpiamente
+          }
+        });
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          registration.update().catch(() => {});
+        }
+      });
+    })
+    .catch((err) => {
+      console.log('ServiceWorker no disponible en este contexto:', err);
+    });
 }
