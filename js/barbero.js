@@ -269,6 +269,7 @@ let estadoBarberoDesde = null;
 function actualizarCabeceraBarbero(autenticado) {
   const btnCopiar = document.getElementById('btnCopiarEnlace');
   const btnEstado = document.getElementById('btnEstadoBarbero');
+  const btnHeaderClientes = document.getElementById('btnHeaderClientes');
   const btnHeaderCuenta = document.getElementById('btnHeaderCuenta');
   const bottomNav = document.getElementById('barberoBottomNav');
   if (btnCopiar) {
@@ -276,6 +277,9 @@ function actualizarCabeceraBarbero(autenticado) {
   }
   if (btnEstado) {
     btnEstado.style.display = autenticado ? 'inline-flex' : 'none';
+  }
+  if (btnHeaderClientes) {
+    btnHeaderClientes.style.display = autenticado ? 'inline-flex' : 'none';
   }
   if (btnHeaderCuenta) {
     btnHeaderCuenta.style.display = autenticado ? 'inline-flex' : 'none';
@@ -1458,6 +1462,7 @@ function poblarSelectServiciosManual() {
 function configurarPestanasBarbero() {
   const tabsContainer = document.getElementById('barberoBottomNav');
   const tabs = document.querySelectorAll('#barberoBottomNav [data-tab]');
+  const btnHeaderClientes = document.getElementById('btnHeaderClientes');
   const btnHeaderCuenta = document.getElementById('btnHeaderCuenta');
   const paneles = {
     agenda: document.getElementById('tabAgenda'),
@@ -1474,6 +1479,11 @@ function configurarPestanasBarbero() {
       b.classList.toggle('active', activo);
       b.setAttribute('aria-selected', activo ? 'true' : 'false');
     });
+    if (btnHeaderClientes) {
+      const esClientes = target === 'clientes';
+      btnHeaderClientes.classList.toggle('is-active', esClientes);
+      btnHeaderClientes.setAttribute('aria-pressed', esClientes ? 'true' : 'false');
+    }
     if (btnHeaderCuenta) {
       const esCuenta = target === 'cuenta';
       btnHeaderCuenta.classList.toggle('is-active', esCuenta);
@@ -1513,6 +1523,12 @@ function configurarPestanasBarbero() {
       const btn = e.target.closest('[data-tab]');
       if (!btn) return;
       activarPestana(btn.dataset.tab || 'agenda');
+    });
+  }
+
+  if (btnHeaderClientes) {
+    btnHeaderClientes.addEventListener('click', () => {
+      activarPestana('clientes');
     });
   }
 

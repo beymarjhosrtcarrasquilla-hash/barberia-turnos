@@ -51,12 +51,22 @@
         <button type="button" id="btnLogout" class="nav-btn nav-btn-logout" style="display: none;">
           Salir
         </button>
-        <button type="button" id="btnHeaderCuenta" class="nav-btn nav-btn-icon nav-btn-round-cuenta" style="display: none;" title="Cuenta y configuración" aria-label="Abrir Cuenta del barbero" aria-pressed="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-            <circle cx="12" cy="7" r="4"/>
-          </svg>
-        </button>
+        <div class="nav-header-round-actions">
+          <button type="button" id="btnHeaderClientes" class="nav-btn nav-btn-icon nav-btn-round-header nav-btn-round-clientes" style="display: none;" title="Clientes y fidelidad" aria-label="Abrir Clientes y fidelidad" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </button>
+          <button type="button" id="btnHeaderCuenta" class="nav-btn nav-btn-icon nav-btn-round-header nav-btn-round-cuenta" style="display: none;" title="Cuenta y configuración" aria-label="Abrir Cuenta del barbero" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+              <circle cx="12" cy="7" r="4"/>
+            </svg>
+          </button>
+        </div>
       </nav>
     </div>
   </header>
