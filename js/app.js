@@ -58,9 +58,14 @@ const btnSubmit = document.getElementById('btnSubmit');
 const summaryServicio = document.getElementById('summaryServicio');
 const summaryFecha = document.getElementById('summaryFecha');
 const summaryHora = document.getElementById('summaryHora');
+const summaryCliente = document.getElementById('summaryCliente');
+const summaryModalidad = document.getElementById('summaryModalidad');
 const summaryDomicilioWrap = document.getElementById('summaryDomicilioWrap');
 const summaryDomicilio = document.getElementById('summaryDomicilio');
 const summaryPrecio = document.getElementById('summaryPrecio');
+const btnPaso4Calendar = document.getElementById('btnPaso4Calendar');
+const wizardPasoIndicador = document.getElementById('wizardPasoIndicador');
+let pasoWizardActual = 1;
 
 // Navegación portal en 2 secciones
 const portalInicio = document.getElementById('portalInicio');
@@ -119,6 +124,7 @@ const consultaResultado = document.getElementById('consultaResultado');
  */
 document.addEventListener('DOMContentLoaded', async () => {
   configurarNavegacionPortal();
+  configurarWizardPasos();
   renderizarServicios();
   inicializarContactoNegocio();
   configurarCompartirWhatsApp();
@@ -196,24 +202,135 @@ function configurarEstadoBarberoCliente() {
 }
 
 /**
- * Navegación del portal cliente en 2 secciones (Inicio ligero -> Separar turno / Consultar cita)
+ * Muestra únicamente el paso activo del asistente (1..4) y oculta los demás.
+ */
+function mostrarPasoWizard(paso) {
+  const numero = Math.min(4, Math.max(1, Number(paso) || 1));
+  pasoWizardActual = numero;
+
+  document.querySelectorAll('#bookingForm .wizard-paso[data-paso]').forEach((el) => {
+    const esActivo = Number(el.dataset.paso) === numero;
+    el.hidden = !esActivo;
+    el.style.display = esActivo ? 'block' : 'none';
+    el.classList.toggle('is-active', esActivo);
+  });
+
+  if (wizardPasoIndicador) {
+    wizardPasoIndicador.textContent = `Paso ${numero} de 4`;
+  }
+
+  document.querySelectorAll('.wizard-progress-step[data-progreso-paso]').forEach((stepEl) => {
+    const p = Number(stepEl.dataset.progresoPaso);
+    stepEl.classList.toggle('is-active', p === numero);
+    stepEl.classList.toggle('is-done', p < numero);
+  });
+
+  if (numero === 4) {
+    actualizarResumen();
+  }
+
+  if (portalReservaWrap && !portalReservaWrap.hidden) {
+    portalReservaWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+/**
+ * Configura los botones Continuar y Atrás de los 4 pasos con validación en español.
+ */
+function configurarWizardPasos() {
+  const btnPaso1Continuar = document.getElementById('btnPaso1Continuar');
+  const btnPaso2Atras = document.getElementById('btnPaso2Atras');
+  const btnPaso2Continuar = document.getElementById('btnPaso2Continuar');
+  const btnPaso3Atras = document.getElementById('btnPaso3Atras');
+  const btnPaso3Continuar = document.getElementById('btnPaso3Continuar');
+  const btnPaso4Atras = document.getElementById('btnPaso4Atras');
+
+  btnPaso1Continuar?.addEventListener('click', () => {
+    if (!estadoReserva.servicioSeleccionado) {
+      mostrarToast('Selecciona al menos un servicio para continuar', 'error');
+      return;
+    }
+    mostrarPasoWizard(2);
+  });
+
+  btnPaso2Atras?.addEventListener('click', () => mostrarPasoWizard(1));
+
+  btnPaso2Continuar?.addEventListener('click', () => {
+    if (!estadoReserva.fechaSeleccionada) {
+      mostrarToast('Selecciona una fecha para continuar.', 'error');
+      fechaInput?.focus();
+      return;
+    }
+    if (disponibilidadFechaActual.diaCerrado) {
+      mostrarToast('La barbería no atiende en esta fecha (día cerrado). Elige otro día.', 'error');
+      fechaInput?.focus();
+      return;
+    }
+    if (estadoReserva.horaOcupadaSeleccionada) {
+      mostrarToast('La hora elegida ya está ocupada. Selecciona una franja libre.', 'error');
+      return;
+    }
+    if (!estadoReserva.horaSeleccionada) {
+      mostrarToast('Selecciona una hora disponible para continuar.', 'error');
+      return;
+    }
+    mostrarPasoWizard(3);
+  });
+
+  btnPaso3Atras?.addEventListener('click', () => mostrarPasoWizard(2));
+
+  btnPaso3Continuar?.addEventListener('click', () => {
+    const nombreInput = document.getElementById('clienteNombre');
+    const telefonoInput = document.getElementById('clienteTelefono');
+    const nombre = nombreInput?.value.trim() || '';
+    const telefono = telefonoInput?.value.trim() || '';
+    const domicilioDir = domicilioDireccionInput?.value.trim() || '';
+
+    if (!nombre) {
+      mostrarToast('Ingresa tu nombre y apellido para continuar.', 'error');
+      nombreInput?.focus();
+      return;
+    }
+    if (!telefono) {
+      mostrarToast('Ingresa tu número de teléfono o WhatsApp para continuar.', 'error');
+      telefonoInput?.focus();
+      return;
+    }
+    if (estadoReserva.modalidad === 'domicilio' && domicilioDir.length < 4) {
+      mostrarToast('Ingresa tu dirección o referencia para el domicilio.', 'error');
+      domicilioDireccionInput?.focus();
+      return;
+    }
+    mostrarPasoWizard(4);
+  });
+
+  btnPaso4Atras?.addEventListener('click', () => mostrarPasoWizard(3));
+}
+
+/**
+ * Navegación del portal cliente en 2 secciones (Inicio ligero -> Apartar turno / Consultar cita)
  */
 function configurarNavegacionPortal() {
   const mostrarInicio = () => {
     if (portalReservaWrap) portalReservaWrap.hidden = true;
     if (seccionConsulta) seccionConsulta.hidden = true;
-    if (portalInicio) portalInicio.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (portalInicio) {
+      portalInicio.hidden = false;
+      portalInicio.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   const abrirReserva = () => {
+    if (portalInicio) portalInicio.hidden = true;
     if (seccionConsulta) seccionConsulta.hidden = true;
     if (portalReservaWrap) {
       portalReservaWrap.hidden = false;
-      portalReservaWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      mostrarPasoWizard(1);
     }
   };
 
   const abrirConsulta = () => {
+    if (portalInicio) portalInicio.hidden = true;
     if (portalReservaWrap) portalReservaWrap.hidden = true;
     if (seccionConsulta) {
       seccionConsulta.hidden = false;
@@ -394,22 +511,24 @@ function renderizarServicios() {
     return;
   }
 
-  let seleccionado = servicios.find((s) => s.id === idActual) || servicios[0];
+  let seleccionado = idActual ? servicios.find((s) => s.id === idActual) || null : null;
   estadoReserva.servicioSeleccionado = seleccionado;
-  estadoReserva.duracionSeleccionada = seleccionado.duracionMinutos || 30;
-  if (duracionSelect) {
-    const val = String(estadoReserva.duracionSeleccionada);
-    if (!Array.from(duracionSelect.options).some((o) => o.value === val)) {
-      const opt = document.createElement('option');
-      opt.value = val;
-      opt.textContent = `${val} min`;
-      duracionSelect.appendChild(opt);
+  if (seleccionado) {
+    estadoReserva.duracionSeleccionada = seleccionado.duracionMinutos || 30;
+    if (duracionSelect) {
+      const val = String(estadoReserva.duracionSeleccionada);
+      if (!Array.from(duracionSelect.options).some((o) => o.value === val)) {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = `${val} min`;
+        duracionSelect.appendChild(opt);
+      }
+      duracionSelect.value = val;
     }
-    duracionSelect.value = val;
   }
 
   servicios.forEach((servicio) => {
-    const esSel = servicio.id === seleccionado.id;
+    const esSel = Boolean(seleccionado && servicio.id === seleccionado.id);
     const card = document.createElement('div');
     card.className = 'service-card' + (esSel ? ' selected' : '');
     card.setAttribute('role', 'button');
@@ -1155,6 +1274,40 @@ function actualizarResumen() {
       : 'Seleccionar horario';
   }
 
+  const nombreCliente = document.getElementById('clienteNombre')?.value.trim() || '';
+  const telCliente = document.getElementById('clienteTelefono')?.value.trim() || '';
+  if (summaryCliente) {
+    summaryCliente.textContent = nombreCliente
+      ? (telCliente ? `${nombreCliente} (${telCliente})` : nombreCliente)
+      : '—';
+  }
+
+  const dirDomicilio = domicilioDireccionInput?.value.trim() || '';
+  if (summaryModalidad) {
+    summaryModalidad.textContent = estadoReserva.modalidad === 'domicilio'
+      ? `A domicilio${dirDomicilio ? ` — ${dirDomicilio}` : ''}`
+      : `En barbería (${NEGOCIO_CONFIG.direccion})`;
+  }
+
+  if (btnPaso4Calendar) {
+    if (estadoReserva.servicioSeleccionado && estadoReserva.fechaSeleccionada && estadoReserva.horaSeleccionada) {
+      btnPaso4Calendar.href = construirUrlGoogleCalendar({
+        servicioNombre: estadoReserva.servicioSeleccionado.nombre,
+        fecha: estadoReserva.fechaSeleccionada,
+        hora: estadoReserva.horaSeleccionada,
+        duracionMinutos: estadoReserva.duracionSeleccionada,
+        cliente: nombreCliente || 'Cliente',
+        telefono: telCliente,
+        modalidad: estadoReserva.modalidad,
+        domicilioDireccion: dirDomicilio,
+        domicilioRecargo: recargoDomicilio,
+        precio: precioServicio
+      });
+    } else {
+      btnPaso4Calendar.removeAttribute('href');
+    }
+  }
+
   // Habilitar o deshabilitar botón de confirmar
   const completo = estadoReserva.servicioSeleccionado
     && estadoReserva.fechaSeleccionada
@@ -1240,6 +1393,10 @@ function configurarEventosFormulario() {
     });
   }
 
+  ['clienteNombre', 'clienteTelefono', 'domicilioDireccion', 'clienteNotas'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', actualizarResumen);
+  });
+
   bookingForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
@@ -1297,8 +1454,13 @@ function configurarEventosFormulario() {
 
       // Limpiar formulario y refrescar slots
       bookingForm.reset();
+      estadoReserva.servicioSeleccionado = null;
+      estadoReserva.horaSeleccionada = null;
+      estadoReserva.horaOcupadaSeleccionada = null;
+      renderizarServicios();
       if (btnModBarberia) btnModBarberia.click();
       await renderizarSlotsHorarios();
+      mostrarPasoWizard(1);
     } catch (err) {
       mostrarToast(err.message, 'error');
       await renderizarSlotsHorarios();

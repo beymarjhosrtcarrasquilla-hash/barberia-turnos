@@ -3169,3 +3169,99 @@ body.has-bottom-nav {
 .cliente-historial-meta {
   color: var(--text-muted);
 }
+
+/* Wizard paso a paso (Apartar turno) */
+.wizard-step-indicator {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary);
+  letter-spacing: 0.03em;
+}
+
+.wizard-progress {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.wizard-progress-step {
+  text-align: center;
+  padding: 8px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-dim);
+  font-size: 0.78rem;
+  font-weight: 600;
+  transition: all 0.2s ease;
+}
+
+.wizard-progress-step.is-active {
+  border-color: var(--primary);
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--primary);
+}
+
+.wizard-progress-step.is-done {
+  border-color: rgba(74, 222, 128, 0.35);
+  color: #4ade80;
+}
+
+.wizard-paso {
+  display: block;
+}
+
+.wizard-paso[hidden] {
+  display: none !important;
+}
+
+.wizard-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.wizard-actions-end {
+  justify-content: flex-end;
+}
+
+.wizard-btn-back {
+  width: auto;
+  min-width: 110px;
+  margin-top: 0;
+  padding: 12px 18px;
+}
+
+.wizard-btn-next {
+  width: auto;
+  min-width: 160px;
+  flex: 1;
+  max-width: 260px;
+  margin-top: 0;
+}
+
+.wizard-step4-calendar {
+  margin-top: 12px;
+}
+
+@media (max-width: 540px) {
+  .wizard-progress {
+    gap: 5px;
+  }
+  .wizard-progress-step {
+    font-size: 0.7rem;
+    padding: 6px 4px;
+  }
+  .wizard-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .wizard-btn-back,
+  .wizard-btn-next {
+    width: 100%;
+    max-width: none;
+  }
+}

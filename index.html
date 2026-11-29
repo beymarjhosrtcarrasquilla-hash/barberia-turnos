@@ -53,7 +53,7 @@
 
       <div class="hero-cta-row">
         <button type="button" id="btnIrSepararTurno" class="btn-primary-large hero-cta-btn">
-          ✂️ Separar turno
+          ✂️ Apartar turno
         </button>
         <button type="button" id="btnIrConsultarCita" class="btn-secondary hero-cta-btn">
           🔍 Consultar cita
@@ -76,29 +76,39 @@
     <div id="portalReservaWrap" hidden>
       <div class="portal-back-bar">
         <button type="button" id="btnVolverInicioReserva" class="nav-btn">← Volver al inicio</button>
+        <span id="wizardPasoIndicador" class="wizard-step-indicator">Paso 1 de 4</span>
         <button type="button" id="btnCambiarAConsulta" class="nav-btn">🔍 Consultar cita</button>
       </div>
 
-      <!-- 1. Catálogo de Servicios -->
-      <section id="seccionServicios">
-      <div class="section-header">
-        <h2 class="section-title">1. Selecciona el servicio</h2>
-        <p class="section-desc">Elige el tratamiento que deseas para tu visita.</p>
+      <div class="wizard-progress" aria-label="Progreso de reserva">
+        <div class="wizard-progress-step is-active" data-progreso-paso="1">1. Servicio</div>
+        <div class="wizard-progress-step" data-progreso-paso="2">2. Horario</div>
+        <div class="wizard-progress-step" data-progreso-paso="3">3. Tus datos</div>
+        <div class="wizard-progress-step" data-progreso-paso="4">4. Confirmar</div>
       </div>
-      <div class="services-grid" id="serviciosGrid">
-        <!-- Generado dinámicamente -->
-      </div>
-    </section>
 
-    <!-- 2 y 3. Fecha, Horarios y Contacto -->
-    <section class="booking-panel" id="seccionReserva">
-      <div class="booking-grid">
+      <form id="bookingForm" novalidate>
+        <!-- PASO 1: Seleccionar servicio -->
+        <section class="booking-panel wizard-paso is-active" id="wizardPaso1" data-paso="1">
+          <div class="section-header" style="margin-top: 0;">
+            <h2 class="section-title">1. Selecciona el servicio</h2>
+            <p class="section-desc">Elige el tratamiento que deseas para tu visita.</p>
+          </div>
+          <div class="services-grid" id="serviciosGrid">
+            <!-- Generado dinámicamente -->
+          </div>
+          <div class="wizard-actions wizard-actions-end">
+            <button type="button" id="btnPaso1Continuar" class="btn-primary-large wizard-btn-next">
+              Continuar →
+            </button>
+          </div>
+        </section>
 
-        <!-- Columna 1: Fecha y Horarios -->
-        <div>
+        <!-- PASO 2: Fecha y horario -->
+        <section class="booking-panel wizard-paso" id="wizardPaso2" data-paso="2" hidden>
           <div class="section-header" style="margin-top: 0;">
             <h2 class="section-title">2. Fecha y horario</h2>
-            <p class="section-desc">Atención flexible de <strong>09:00 a 20:00</strong>. Elige un bloque o escribe tu hora exacta.</p>
+            <p class="section-desc">Atención flexible según el día. Elige un bloque o escribe tu hora exacta.</p>
           </div>
 
           <div class="form-group">
@@ -146,118 +156,158 @@
               </div>
             </div>
           </div>
-        </div>
 
-        <!-- Columna 2: Datos de Contacto -->
-        <div>
+          <div class="wizard-actions">
+            <button type="button" id="btnPaso2Atras" class="btn-secondary wizard-btn-back">
+              ← Atrás
+            </button>
+            <button type="button" id="btnPaso2Continuar" class="btn-primary-large wizard-btn-next">
+              Continuar →
+            </button>
+          </div>
+        </section>
+
+        <!-- PASO 3: Tus datos y modalidad -->
+        <section class="booking-panel wizard-paso" id="wizardPaso3" data-paso="3" hidden>
           <div class="section-header" style="margin-top: 0;">
-            <h2 class="section-title">3. Tus datos</h2>
+            <h2 class="section-title">3. Tus datos y modalidad</h2>
             <p class="section-desc">Para enviarte la confirmación por WhatsApp.</p>
           </div>
 
-          <form id="bookingForm">
-            <div class="form-group">
-              <label for="clienteNombre" class="form-label">Nombre y Apellido</label>
-              <input type="text" id="clienteNombre" class="form-input" placeholder="Nombre completo" required>
+          <div class="form-group">
+            <label for="clienteNombre" class="form-label">Nombre y Apellido</label>
+            <input type="text" id="clienteNombre" class="form-input" placeholder="Nombre completo" required>
+          </div>
+
+          <div class="form-group">
+            <label for="clienteTelefono" class="form-label">Teléfono o WhatsApp</label>
+            <input type="tel" id="clienteTelefono" class="form-input" placeholder="Ej: 3001234567 o +57 300 123 4567" inputmode="tel" required>
+          </div>
+
+          <div class="form-group">
+            <label for="clienteEmail" class="form-label">Correo (opcional)</label>
+            <input type="email" id="clienteEmail" class="form-input" placeholder="correo@ejemplo.com">
+          </div>
+
+          <div class="form-group">
+            <span class="form-label">Modalidad de atención</span>
+            <div class="modalidad-switch" role="group" aria-label="Modalidad de atención">
+              <button type="button" class="modalidad-btn active" data-modalidad="barberia" id="btnModBarberia">
+                💈 En barbería
+              </button>
+              <button type="button" class="modalidad-btn" data-modalidad="domicilio" id="btnModDomicilio">
+                🛵 A domicilio
+              </button>
             </div>
+          </div>
 
-            <div class="form-group">
-              <label for="clienteTelefono" class="form-label">Teléfono o WhatsApp</label>
-              <input type="tel" id="clienteTelefono" class="form-input" placeholder="Ej: 3001234567 o +57 300 123 4567" inputmode="tel" required>
-            </div>
-
-            <div class="form-group">
-              <label for="clienteEmail" class="form-label">Correo (opcional)</label>
-              <input type="email" id="clienteEmail" class="form-input" placeholder="correo@ejemplo.com">
-            </div>
-
-            <div class="form-group">
-              <span class="form-label">Modalidad de atención</span>
-              <div class="modalidad-switch" role="group" aria-label="Modalidad de atención">
-                <button type="button" class="modalidad-btn active" data-modalidad="barberia" id="btnModBarberia">
-                  💈 En barbería
-                </button>
-                <button type="button" class="modalidad-btn" data-modalidad="domicilio" id="btnModDomicilio">
-                  🛵 A domicilio
-                </button>
-              </div>
-            </div>
-
-            <div id="domicilioPanel" class="domicilio-panel" hidden>
-              <div class="form-group" style="margin-bottom: 10px;">
-                <label for="domicilioDireccion" class="form-label">Dirección y referencia *</label>
-                <div class="domicilio-search-row">
-                  <input type="text" id="domicilioDireccion" class="form-input" maxlength="200" placeholder="Ej: Calle 65 # 8-20, Barrio La Nueva Base, casa reja negra">
-                  <button type="button" id="btnBuscarDireccionDomicilio" class="nav-btn btn-domicilio-buscar">🔍 Buscar</button>
-                </div>
-              </div>
-
-              <div class="domicilio-map-header">
-                <button type="button" id="btnUsarMiUbicacion" class="nav-btn" style="padding: 6px 12px; font-size: 0.82rem;">📍 Mi ubicación</button>
-                <button type="button" id="btnAbrirMapaGrande" class="nav-btn btn-domicilio-mapa">🗺️ Seleccionar ubicación</button>
-              </div>
-
-              <div class="domicilio-distancia-row">
-                <label for="domicilioDistanciaInput" class="form-label" style="margin: 0;">Distancia estimada: <strong id="domicilioDistanciaLabel">0.5 km</strong></label>
-                <input type="range" id="domicilioDistanciaInput" min="0.2" max="15" step="0.2" value="0.5">
-              </div>
-              <div class="domicilio-tarifa-info" id="domicilioTarifaInfo">
-                Dentro del barrio (0–1 km): <strong>$5.000</strong> fijos (+ $5.000 por cada km adicional).
+          <div id="domicilioPanel" class="domicilio-panel" hidden>
+            <div class="form-group" style="margin-bottom: 10px;">
+              <label for="domicilioDireccion" class="form-label">Dirección y referencia *</label>
+              <div class="domicilio-search-row">
+                <input type="text" id="domicilioDireccion" class="form-input" maxlength="200" placeholder="Ej: Calle 65 # 8-20, Barrio La Nueva Base, casa reja negra">
+                <button type="button" id="btnBuscarDireccionDomicilio" class="nav-btn btn-domicilio-buscar">🔍 Buscar</button>
               </div>
             </div>
 
-            <div class="form-group">
-              <label for="clienteNotas" class="form-label">Indicaciones o preferencias (opcional)</label>
-              <textarea id="clienteNotas" class="form-textarea" rows="2" placeholder="Detalles particulares sobre tu corte o afeitado..."></textarea>
+            <div class="domicilio-map-header">
+              <button type="button" id="btnUsarMiUbicacion" class="nav-btn" style="padding: 6px 12px; font-size: 0.82rem;">📍 Mi ubicación</button>
+              <button type="button" id="btnAbrirMapaGrande" class="nav-btn btn-domicilio-mapa">🗺️ Seleccionar ubicación</button>
             </div>
 
-            <!-- Resumen -->
-            <div class="booking-summary-bar">
-              <div class="summary-item">
-                <span>Servicio</span>
-                <strong id="summaryServicio">—</strong>
-              </div>
-              <div class="summary-item">
-                <span>Fecha</span>
-                <strong id="summaryFecha">—</strong>
-              </div>
-              <div class="summary-item">
-                <span>Hora</span>
-                <strong id="summaryHora">—</strong>
-              </div>
-              <div class="summary-item" id="summaryDomicilioWrap" style="display: none;">
-                <span>Domicilio</span>
-                <strong id="summaryDomicilio">$0</strong>
-              </div>
-              <div class="summary-item">
-                <span>Total</span>
-                <strong id="summaryPrecio" style="color: var(--primary);">$0</strong>
-              </div>
+            <div class="domicilio-distancia-row">
+              <label for="domicilioDistanciaInput" class="form-label" style="margin: 0;">Distancia estimada: <strong id="domicilioDistanciaLabel">0.5 km</strong></label>
+              <input type="range" id="domicilioDistanciaInput" min="0.2" max="15" step="0.2" value="0.5">
             </div>
-
-            <div style="display:none;" aria-hidden="true">
-              <label for="empresaUrl">Empresa URL</label>
-              <input type="text" id="empresaUrl" name="empresa_url" tabindex="-1" autocomplete="off">
+            <div class="domicilio-tarifa-info" id="domicilioTarifaInfo">
+              Dentro del barrio (0–1 km): <strong>$5.000</strong> fijos (+ $5.000 por cada km adicional).
             </div>
+          </div>
 
-            <button type="submit" id="btnSubmit" class="btn-primary-large" style="margin-top: 14px;" disabled>
+          <div class="wizard-actions">
+            <button type="button" id="btnPaso3Atras" class="btn-secondary wizard-btn-back">
+              ← Atrás
+            </button>
+            <button type="button" id="btnPaso3Continuar" class="btn-primary-large wizard-btn-next">
+              Continuar →
+            </button>
+          </div>
+        </section>
+
+        <!-- PASO 4: Resumen y confirmar -->
+        <section class="booking-panel wizard-paso" id="wizardPaso4" data-paso="4" hidden>
+          <div class="section-header" style="margin-top: 0;">
+            <h2 class="section-title">4. Resumen y confirmar</h2>
+            <p class="section-desc">Revisa los detalles de tu turno antes de enviarlo por WhatsApp.</p>
+          </div>
+
+          <div class="booking-summary-bar wizard-summary-card">
+            <div class="summary-item">
+              <span>Servicio</span>
+              <strong id="summaryServicio">—</strong>
+            </div>
+            <div class="summary-item">
+              <span>Fecha</span>
+              <strong id="summaryFecha">—</strong>
+            </div>
+            <div class="summary-item">
+              <span>Hora</span>
+              <strong id="summaryHora">—</strong>
+            </div>
+            <div class="summary-item">
+              <span>Cliente</span>
+              <strong id="summaryCliente">—</strong>
+            </div>
+            <div class="summary-item">
+              <span>Modalidad</span>
+              <strong id="summaryModalidad">En barbería</strong>
+            </div>
+            <div class="summary-item" id="summaryDomicilioWrap" style="display: none;">
+              <span>Recargo domicilio</span>
+              <strong id="summaryDomicilio">$0</strong>
+            </div>
+            <div class="summary-item">
+              <span>Total</span>
+              <strong id="summaryPrecio" style="color: var(--primary);">$0</strong>
+            </div>
+          </div>
+
+          <div class="form-group" style="margin-top: 14px;">
+            <label for="clienteNotas" class="form-label">Observaciones o preferencias (opcional)</label>
+            <textarea id="clienteNotas" class="form-textarea" rows="2" placeholder="Detalles particulares sobre tu corte o afeitado..."></textarea>
+          </div>
+
+          <div style="display:none;" aria-hidden="true">
+            <label for="empresaUrl">Empresa URL</label>
+            <input type="text" id="empresaUrl" name="empresa_url" tabindex="-1" autocomplete="off">
+          </div>
+
+          <div class="wizard-step4-calendar">
+            <a id="btnPaso4Calendar" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 6px;">
+              📅 Añadir a calendario
+            </a>
+          </div>
+
+          <div class="wizard-actions">
+            <button type="button" id="btnPaso4Atras" class="btn-secondary wizard-btn-back">
+              ← Atrás
+            </button>
+            <button type="submit" id="btnSubmit" class="btn-primary-large wizard-btn-next" disabled>
               Solicitar turno
             </button>
-            <p class="booking-pending-note" style="color: var(--text-muted); font-size: 0.8rem; text-align: center; margin-top: 8px; margin-bottom: 0;">
-              Tu solicitud quedará pendiente de confirmación del barbero por WhatsApp.
-            </p>
-          </form>
-        </div>
-
-      </div>
-    </section>
+          </div>
+          <p class="booking-pending-note" style="color: var(--text-muted); font-size: 0.8rem; text-align: center; margin-top: 8px; margin-bottom: 0;">
+            Tu solicitud quedará pendiente de confirmación del barbero por WhatsApp.
+          </p>
+        </section>
+      </form>
     </div> <!-- /#portalReservaWrap -->
 
     <!-- Consulta / cancelación por el cliente (solo teléfono, sin código) -->
     <section class="booking-panel" id="seccionConsulta" style="margin-top: 24px;" hidden>
       <div class="portal-back-bar" style="margin-bottom: 14px;">
         <button type="button" id="btnVolverInicioConsulta" class="nav-btn">← Volver al inicio</button>
-        <button type="button" id="btnCambiarAReserva" class="nav-btn">✂️ Separar turno</button>
+        <button type="button" id="btnCambiarAReserva" class="nav-btn">✂️ Apartar turno</button>
       </div>
       <div class="section-header" style="margin-top: 0;">
         <h2 class="section-title">¿Ya tienes cita? Consulta o cancela con tu teléfono</h2>
