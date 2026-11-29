@@ -41,7 +41,13 @@
   <!-- Presentación Sobria -->
   <section class="hero">
     <div class="container">
-      <span class="hero-tag">Atención con cita previa</span>
+      <div class="hero-status-row">
+        <span class="hero-tag">Atención con cita previa</span>
+        <button type="button" id="estadoBarberoCliente" class="barbero-status-pill is-loading" aria-live="polite" title="Estado de disponibilidad del barbero en vivo">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-label">Consultando estado...</span>
+        </button>
+      </div>
       <h1>Cortes de precisión y barbería clásica.</h1>
       <p>Selecciona el servicio y agenda tu horario en pocos pasos.</p>
       

@@ -14,8 +14,12 @@ const STORAGE_KEYS = {
   PIN: 'barberia_pin_v1',
   INTENTOS: 'barberia_pin_intentos_v1',
   BLOQUEOS: 'barberia_bloqueos_v1',
-  DIAS_CERRADOS: 'barberia_dias_cerrados_v1'
+  DIAS_CERRADOS: 'barberia_dias_cerrados_v1',
+  ESTADO_BARBERO: 'frankbarber_estado_barbero_v1',
+  COLA_PRIORITARIA: 'frankbarber_cola_prioritaria_v1'
 };
+
+const FECHA_SENTINEL_INACTIVO = '1900-01-01';
 
 // Configuración centralizada del negocio (FrankBarber - Cali, Colombia)
 // Todos los enlaces del sitio ([data-negocio-wa], [data-negocio-ig], [data-negocio="..."]) se sincronizan desde aquí
@@ -828,7 +832,58 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo consultar días cerrados.'));
       const rows = await r.json();
-      return Array.isArray(rows) ? rows.map((x) => x.fecha) : [];
+      return Array.isArray(rows)
+        ? rows.map((x) => x.fecha).filter((f) => f && f !== FECHA_SENTINEL_INACTIVO)
+        : [];
+    },
+
+    async obtenerEstadoBarbero() {
+      const r = await fetch(
+        `${baseUrl}/rest/v1/dias_cerrados?select=fecha,motivo,creado_en&fecha=eq.${encodeURIComponent(FECHA_SENTINEL_INACTIVO)}`,
+        {
+          method: 'GET',
+          headers: buildHeaders(null)
+        }
+      );
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo consultar el estado del barbero.'));
+      const rows = await r.json();
+      const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+      if (!row) return { activo: true, desde: null };
+      return { activo: false, desde: row.creado_en || null };
+    },
+
+    async cambiarEstadoBarbero(activo) {
+      const token = await asegurarTokenBarbero();
+      if (!activo) {
+        const ahora = new Date().toISOString();
+        const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?on_conflict=fecha`, {
+          method: 'POST',
+          headers: buildHeaders(token, { Prefer: 'resolution=merge-duplicates,return=representation' }),
+          body: JSON.stringify({
+            fecha: FECHA_SENTINEL_INACTIVO,
+            motivo: 'INACTIVO',
+            creado_en: ahora
+          })
+        });
+        if (!r.ok) throw new Error(await parseError(r, 'No se pudo activar modo inactivo.'));
+        const rows = await r.json();
+        const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+        return { activo: false, desde: row?.creado_en || ahora };
+      }
+
+      // Al volver a Activo, recuperamos primero desde cuándo estuvo inactivo
+      let inactivoDesde = null;
+      try {
+        const previo = await this.obtenerEstadoBarbero();
+        inactivoDesde = previo?.desde || null;
+      } catch (_) {}
+
+      const r = await fetch(
+        `${baseUrl}/rest/v1/dias_cerrados?fecha=eq.${encodeURIComponent(FECHA_SENTINEL_INACTIVO)}`,
+        { method: 'DELETE', headers: buildHeaders(token) }
+      );
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo volver a modo activo.'));
+      return { activo: true, inactivoDesde };
     },
 
     async consultarReserva(codigo, telefono) {
@@ -1398,6 +1453,81 @@ export async function alternarActivoServicioAsync(id, activo) {
   const idx = serviciosCatalogo.findIndex((s) => s.id === id);
   if (idx >= 0) serviciosCatalogo[idx].activo = Boolean(activo);
   return true;
+}
+
+/**
+ * Estado en vivo del barbero (Activo / Inactivo) y cola prioritaria
+ */
+function leerEstadoBarberoLocal() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.ESTADO_BARBERO) || 'null');
+    if (raw && typeof raw.activo === 'boolean') return raw;
+  } catch (_) {}
+  return { activo: true, desde: null };
+}
+
+function guardarEstadoBarberoLocal(estado) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.ESTADO_BARBERO, JSON.stringify(estado));
+  } catch (_) {}
+}
+
+export function obtenerVentanaColaPrioritaria() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.COLA_PRIORITARIA) || 'null');
+    if (raw && raw.desde) return raw;
+  } catch (_) {}
+  return null;
+}
+
+export function limpiarColaPrioritaria() {
+  try {
+    localStorage.removeItem(STORAGE_KEYS.COLA_PRIORITARIA);
+  } catch (_) {}
+}
+
+export async function obtenerEstadoBarberoAsync() {
+  if (!esModoSupabase()) {
+    return leerEstadoBarberoLocal();
+  }
+  try {
+    const estado = await adaptador.obtenerEstadoBarbero();
+    guardarEstadoBarberoLocal(estado);
+    return estado;
+  } catch (err) {
+    console.warn('No se pudo consultar estado del barbero:', err.message);
+    return leerEstadoBarberoLocal();
+  }
+}
+
+export async function cambiarEstadoBarberoAsync(activo) {
+  const previo = leerEstadoBarberoLocal();
+  let resultado;
+  if (esModoSupabase()) {
+    resultado = await adaptador.cambiarEstadoBarbero(Boolean(activo));
+  } else {
+    resultado = activo
+      ? { activo: true, inactivoDesde: previo.activo === false ? previo.desde : null }
+      : { activo: false, desde: new Date().toISOString() };
+  }
+
+  if (resultado.activo) {
+    const desde = resultado.inactivoDesde || (previo.activo === false ? previo.desde : null);
+    if (desde) {
+      try {
+        localStorage.setItem(
+          STORAGE_KEYS.COLA_PRIORITARIA,
+          JSON.stringify({ desde, hasta: new Date().toISOString() })
+        );
+      } catch (_) {}
+    }
+    guardarEstadoBarberoLocal({ activo: true, desde: null });
+    return { activo: true, inactivoDesde: desde };
+  }
+
+  const estadoInactivo = { activo: false, desde: resultado.desde || new Date().toISOString() };
+  guardarEstadoBarberoLocal(estadoInactivo);
+  return estadoInactivo;
 }
 
 /**

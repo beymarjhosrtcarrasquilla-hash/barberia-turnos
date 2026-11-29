@@ -16,6 +16,7 @@ import {
   cancelarReservaClienteAsync,
   obtenerWhatsappActivo,
   sincronizarWhatsappActivoAsync,
+  obtenerEstadoBarberoAsync,
   formatearFechaISO,
   hoyLocalISO,
   formatearCOP,
@@ -99,18 +100,72 @@ document.addEventListener('DOMContentLoaded', async () => {
   configurarConsultaCita();
   configurarDomicilioProgresivo();
   configurarEventosFormulario();
+  configurarEstadoBarberoCliente();
   inicializarModalSoporte({ defaultOrigen: 'cliente', onToast: mostrarToast });
   actualizarResumen();
   registrarServiceWorker();
 
-  // Sincronizar servicios reales y WhatsApp activo desde Supabase en segundo plano
+  // Sincronizar servicios reales, WhatsApp activo y estado del barbero desde Supabase
   await Promise.all([
     cargarServiciosAsync({ incluirInactivos: false }),
-    sincronizarWhatsappActivoAsync()
+    sincronizarWhatsappActivoAsync(),
+    sincronizarEstadoBarberoCliente()
   ]);
   renderizarServicios();
   actualizarResumen();
 });
+
+let estadoBarberoClienteActual = true;
+
+function aplicarEstadoBarberoClienteUI(activo) {
+  estadoBarberoClienteActual = Boolean(activo);
+  const pill = document.getElementById('estadoBarberoCliente');
+  if (!pill) return;
+  const label = pill.querySelector('.status-label');
+  pill.classList.remove('is-loading', 'is-activo', 'is-inactivo');
+  if (estadoBarberoClienteActual) {
+    pill.classList.add('is-activo');
+    if (label) label.textContent = 'Activo • Respondiendo al momento';
+    pill.title = 'El barbero está activo trabajando y respondiendo solicitudes al momento.';
+  } else {
+    pill.classList.add('is-inactivo');
+    if (label) label.textContent = 'Inactivo • Fuera de turno';
+    pill.title = 'Fuera de turno: puedes reservar igual y tu turno quedará primero cuando el barbero active su jornada.';
+  }
+}
+
+async function sincronizarEstadoBarberoCliente() {
+  try {
+    const res = await obtenerEstadoBarberoAsync();
+    aplicarEstadoBarberoClienteUI(res?.activo !== false);
+  } catch (_) {
+    aplicarEstadoBarberoClienteUI(true);
+  }
+}
+
+function configurarEstadoBarberoCliente() {
+  const pill = document.getElementById('estadoBarberoCliente');
+  if (pill && pill.dataset.bound !== '1') {
+    pill.dataset.bound = '1';
+    pill.addEventListener('click', () => {
+      if (estadoBarberoClienteActual) {
+        mostrarToast('Frank está activo trabajando y respondiendo solicitudes al momento.', 'success');
+      } else {
+        mostrarToast('El barbero está fuera de turno. Puedes reservar igual y tu cita quedará de primero al retomar jornada.', 'info');
+      }
+    });
+  }
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      sincronizarEstadoBarberoCliente();
+    }
+  }, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      sincronizarEstadoBarberoCliente();
+    }
+  });
+}
 
 /**
  * Configura el botón de compartir por WhatsApp en el Portal del Cliente

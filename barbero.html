@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Portal Barbero | Frank Barber — Cali</title>
   <meta name="description" content="Panel de gestión de citas de Frank Barber en Cali, Colombia. Corte $20.000, Corte con barba $25.000 y Cejas $5.000.">
   <meta property="og:type" content="website">
@@ -33,10 +33,11 @@
       </div>
       <nav class="nav-links" aria-label="Acciones del portal">
         <a href="./index.html" class="nav-btn">
-          ← Portal Clientes
+          ← Clientes
         </a>
-        <button type="button" id="btnNotificacionesBarbero" class="nav-btn" style="display: none;" title="Activar notificaciones de nuevos turnos">
-          🔔 Alertas
+        <button type="button" id="btnEstadoBarbero" class="barbero-status-pill is-activo" style="display: none;" aria-pressed="true" title="Cambiar disponibilidad en vivo (Activo / Inactivo)">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-label">Activo</span>
         </button>
         <button type="button" id="btnCopiarEnlace" class="nav-btn nav-btn-icon" style="display: none;" title="Copiar enlace limpio para clientes" aria-label="Copiar enlace para clientes">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -121,17 +122,11 @@
   <!-- CONTENIDO PRINCIPAL DEL PANEL BARBERO -->
   <main id="adminContent" class="container" style="display: none; padding-top: 20px;">
 
-    <!-- Saludo y Pestañas de Navegación -->
+    <!-- Saludo del Panel -->
     <div class="barbero-top-strip">
       <div>
         <h1 class="barbero-saludo">Bienvenido, Frank</h1>
         <p class="barbero-saludo-sub" id="barberoEmailActivo">Panel de gestión • Frank Barber</p>
-      </div>
-      <div class="barbero-tabs" id="barberoTabs" role="tablist" aria-label="Secciones del panel">
-        <button type="button" class="barbero-tab active" data-tab="agenda" role="tab" aria-selected="true">📅 Agenda</button>
-        <button type="button" class="barbero-tab" data-tab="ganancias" role="tab" aria-selected="false">💵 Ganancias</button>
-        <button type="button" class="barbero-tab" data-tab="servicios" role="tab" aria-selected="false">✂️ Servicios y Precios</button>
-        <button type="button" class="barbero-tab" data-tab="cuenta" role="tab" aria-selected="false">👤 Mi Cuenta</button>
       </div>
     </div>
 
@@ -544,6 +539,43 @@
       <p>© 2026 Frank Barber • Cali, Colombia • Panel de Gestión de Turnos • <a href="./index.html" style="text-decoration: underline;">← Portal Clientes</a> • <a data-negocio-wa href="https://wa.me/573216261452" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">WhatsApp</a> • <a data-negocio-ig href="https://www.instagram.com/frankbarber/" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Instagram</a> • <button type="button" id="btnAbrirSoporte" style="background: none; border: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; padding: 0;">Soporte / Reportar falla</button></p>
     </div>
   </footer>
+
+  <!-- Barra de Navegación Inferior Fija (Panel Barbero) -->
+  <nav id="barberoBottomNav" class="barbero-bottom-nav" role="tablist" aria-label="Navegación principal del panel" style="display: none;">
+    <button type="button" class="barbero-bottom-item active" data-tab="agenda" role="tab" aria-selected="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+        <line x1="16" y1="2" x2="16" y2="6"/>
+        <line x1="8" y1="2" x2="8" y2="6"/>
+        <line x1="3" y1="10" x2="21" y2="10"/>
+      </svg>
+      <span>Agenda</span>
+    </button>
+    <button type="button" class="barbero-bottom-item" data-tab="ganancias" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="12" y1="1" x2="12" y2="23"/>
+        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+      </svg>
+      <span>Ganancias</span>
+    </button>
+    <button type="button" class="barbero-bottom-item" data-tab="servicios" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="6" cy="6" r="3"/>
+        <circle cx="6" cy="18" r="3"/>
+        <line x1="20" y1="4" x2="8.12" y2="15.88"/>
+        <line x1="14.47" y1="14.48" x2="20" y2="20"/>
+        <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+      </svg>
+      <span>Servicios</span>
+    </button>
+    <button type="button" class="barbero-bottom-item" data-tab="cuenta" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+        <circle cx="12" cy="7" r="4"/>
+      </svg>
+      <span>Cuenta</span>
+    </button>
+  </nav>
 
   <script type="module" src="js/barbero.js"></script>
 </body>

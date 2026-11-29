@@ -25,6 +25,9 @@ import {
   obtenerWhatsappActivo,
   sincronizarWhatsappActivoAsync,
   cambiarWhatsappActivoAsync,
+  obtenerEstadoBarberoAsync,
+  cambiarEstadoBarberoAsync,
+  obtenerVentanaColaPrioritaria,
   formatearFechaISO,
   hoyLocalISO,
   normalizarFecha,
@@ -212,18 +215,26 @@ function configurarCompartirClientes() {
   });
 }
 
+let estadoBarberoActivo = true;
+let estadoBarberoDesde = null;
+
 /**
  * Control de acceso por PIN
  */
 function actualizarCabeceraBarbero(autenticado) {
   const btnCopiar = document.getElementById('btnCopiarEnlace');
-  const btnNotif = document.getElementById('btnNotificacionesBarbero');
+  const btnEstado = document.getElementById('btnEstadoBarbero');
+  const bottomNav = document.getElementById('barberoBottomNav');
   if (btnCopiar) {
     btnCopiar.style.display = autenticado ? 'inline-flex' : 'none';
   }
-  if (btnNotif) {
-    btnNotif.style.display = autenticado ? 'inline-flex' : 'none';
+  if (btnEstado) {
+    btnEstado.style.display = autenticado ? 'inline-flex' : 'none';
   }
+  if (bottomNav) {
+    bottomNav.style.display = autenticado ? 'flex' : 'none';
+  }
+  document.body.classList.toggle('has-bottom-nav', Boolean(autenticado));
   if (btnLogout) {
     btnLogout.style.display = autenticado ? 'inline-flex' : 'none';
   }
@@ -245,6 +256,7 @@ async function verificarAutenticacion() {
     poblarSelectServiciosManual();
     renderizarServiciosBarbero();
     cargarDatosCuentaBarbero();
+    await sincronizarEstadoBarberoPanel();
     await cargarTurnos();
     iniciarNotificacionesTiempoReal();
   } else {
@@ -298,6 +310,8 @@ function actualizarCuentaBloqueo() {
 
 function configurarTogglePassword(inputEl, btnEl) {
   if (!inputEl || !btnEl) return;
+  if (btnEl.dataset.toggleBound === '1') return;
+  btnEl.dataset.toggleBound = '1';
   const eyeOpen = btnEl.querySelector('.icon-eye-open');
   const eyeClosed = btnEl.querySelector('.icon-eye-closed');
   const aplicarEstado = (visible) => {
@@ -306,11 +320,18 @@ function configurarTogglePassword(inputEl, btnEl) {
     btnEl.setAttribute('aria-label', label);
     btnEl.setAttribute('title', label);
     btnEl.setAttribute('aria-pressed', visible ? 'true' : 'false');
-    if (eyeOpen) eyeOpen.hidden = visible;
-    if (eyeClosed) eyeClosed.hidden = !visible;
+    if (eyeOpen) {
+      eyeOpen.hidden = visible;
+      eyeOpen.style.display = visible ? 'none' : 'block';
+    }
+    if (eyeClosed) {
+      eyeClosed.hidden = !visible;
+      eyeClosed.style.display = visible ? 'block' : 'none';
+    }
   };
   aplicarEstado(false);
-  btnEl.addEventListener('click', () => {
+  btnEl.addEventListener('click', (e) => {
+    e.preventDefault();
     aplicarEstado(inputEl.type === 'password');
   });
 }
@@ -753,7 +774,11 @@ async function cargarTurnos() {
     : reservasDia;
   const solicitudesPendientes = normalizadas
     .filter(esPendiente)
-    .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+    .sort((a, b) => {
+      const pa = esTurnoColaPrioritaria(a) ? 1 : 0;
+      const pb = esTurnoColaPrioritaria(b) ? 1 : 0;
+      return (pb - pa) || a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora);
+    });
 
   renderizarBloqueos(todasDelDia, disp);
   renderizarSolicitudesPendientes(solicitudesPendientes);
@@ -774,8 +799,12 @@ async function cargarTurnos() {
     filtradas = reservasBase.filter(r => r.estado === 'cancelado');
   }
 
-  // Ordenar cronológicamente (por fecha y hora cuando se muestran todos)
-  filtradas.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+  // Ordenar colocando primero cola prioritaria y luego cronológicamente
+  filtradas.sort((a, b) => {
+    const pa = esTurnoColaPrioritaria(a) ? 1 : 0;
+    const pb = esTurnoColaPrioritaria(b) ? 1 : 0;
+    return (pb - pa) || a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora);
+  });
 
   if (estadoPanel.alcance === 'todos') {
     fechaTitulo.textContent = `Todos los turnos (${filtradas.length})`;
@@ -907,11 +936,14 @@ function renderizarSolicitudesPendientes(solicitudes) {
     const { waConsultarUrl, waConfirmarUrl } = construirUrlsWhatsAppSolicitud(s.cliente, s.telefono, s.fecha, s.hora);
     const fechaLabel = formatearEtiquetaFechaSolicitud(s.fecha);
 
+    const esPrioritario = esTurnoColaPrioritaria(s);
+
     card.innerHTML = `
       <div class="solicitud-info">
         <div class="solicitud-top">
           <span class="solicitud-cliente">${esc(s.cliente)}</span>
           <span class="tag-badge pendiente">pendiente</span>
+          ${esPrioritario ? '<span class="tag-badge prioridad">⏳ En espera (turno inactivo)</span>' : ''}
           <span class="solicitud-fecha-badge">📅 ${esc(fechaLabel)} · ⏰ ${esc(s.hora)}</span>
         </div>
         <div class="solicitud-meta">
@@ -1327,8 +1359,8 @@ function poblarSelectServiciosManual() {
  * ========================================================================== */
 
 function configurarPestanasBarbero() {
-  const tabsContainer = document.getElementById('barberoTabs');
-  const tabs = document.querySelectorAll('#barberoTabs .barbero-tab');
+  const tabsContainer = document.getElementById('barberoBottomNav');
+  const tabs = document.querySelectorAll('#barberoBottomNav [data-tab]');
   const paneles = {
     agenda: document.getElementById('tabAgenda'),
     ganancias: document.getElementById('tabGanancias'),
@@ -1368,18 +1400,12 @@ function configurarPestanasBarbero() {
         .catch(() => {});
     }
     if (target === 'cuenta') cargarDatosCuentaBarbero();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
-  tabs.forEach((btn) => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      activarPestana(btn.dataset.tab || 'agenda');
-    });
-  });
 
   if (tabsContainer) {
     tabsContainer.addEventListener('click', (e) => {
-      const btn = e.target.closest('.barbero-tab');
+      const btn = e.target.closest('[data-tab]');
       if (!btn) return;
       activarPestana(btn.dataset.tab || 'agenda');
     });
@@ -1952,36 +1978,75 @@ function configurarEventosCuenta() {
   });
 }
 
-function configurarNotificacionesBarbero() {
-  const btn = document.getElementById('btnNotificacionesBarbero');
+function esTurnoColaPrioritaria(reserva) {
+  if (!reserva || reserva.estado !== 'pendiente') return false;
+  const creadoMs = reserva.creadoEn ? Date.parse(reserva.creadoEn) : NaN;
+  if (!Number.isFinite(creadoMs)) return false;
+  if (!estadoBarberoActivo && estadoBarberoDesde) {
+    const desdeMs = Date.parse(estadoBarberoDesde);
+    if (Number.isFinite(desdeMs) && creadoMs >= desdeMs) return true;
+  }
+  const ventana = obtenerVentanaColaPrioritaria();
+  if (ventana && ventana.desde) {
+    const desdeMs = Date.parse(ventana.desde);
+    if (Number.isFinite(desdeMs) && creadoMs >= desdeMs) return true;
+  }
+  return false;
+}
+
+function aplicarEstadoBarberoBtnUI(activo, desde = null) {
+  estadoBarberoActivo = Boolean(activo);
+  estadoBarberoDesde = desde || null;
+  const btn = document.getElementById('btnEstadoBarbero');
   if (!btn) return;
-  const actualizarTexto = () => {
-    if (!('Notification' in window)) {
-      btn.textContent = '🔔 Alertas (en pantalla)';
-      return;
-    }
-    if (Notification.permission === 'granted') {
-      btn.textContent = '🔔 Alertas activas';
-      btn.classList.add('is-copied');
-    } else if (Notification.permission === 'denied') {
-      btn.textContent = '🔕 Alertas bloqueadas';
-    } else {
-      btn.textContent = '🔔 Activar alertas';
-    }
-  };
-  actualizarTexto();
+  const label = btn.querySelector('.status-label');
+  btn.classList.remove('is-activo', 'is-inactivo');
+  if (estadoBarberoActivo) {
+    btn.classList.add('is-activo');
+    btn.setAttribute('aria-pressed', 'true');
+    btn.title = 'Estás Activo (recibiendo alertas). Toca para pasar a Inactivo.';
+    if (label) label.textContent = 'Activo';
+  } else {
+    btn.classList.add('is-inactivo');
+    btn.setAttribute('aria-pressed', 'false');
+    btn.title = 'Estás Inactivo (alertas silenciadas). Toca para volver a Activo.';
+    if (label) label.textContent = 'Inactivo';
+  }
+}
+
+async function sincronizarEstadoBarberoPanel() {
+  try {
+    const res = await obtenerEstadoBarberoAsync();
+    aplicarEstadoBarberoBtnUI(res?.activo !== false, res?.desde || null);
+  } catch (_) {
+    aplicarEstadoBarberoBtnUI(true, null);
+  }
+}
+
+function configurarNotificacionesBarbero() {
+  const btn = document.getElementById('btnEstadoBarbero');
+  if (!btn || btn.dataset.bound === '1') return;
+  btn.dataset.bound = '1';
   btn.addEventListener('click', async () => {
-    if (!('Notification' in window)) {
-      mostrarToast('Alertas visuales y sonoras activas dentro del panel.', 'info');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    actualizarTexto();
-    if (perm === 'granted') {
-      reproducirAvisoSonoro();
-      mostrarToast('¡Notificaciones activadas para nuevos turnos!', 'success');
-    } else {
-      mostrarToast('Permiso de notificaciones del navegador no concedido. Se usarán alertas en pantalla.', 'info');
+    const siguiente = !estadoBarberoActivo;
+    btn.disabled = true;
+    try {
+      const res = await cambiarEstadoBarberoAsync(siguiente);
+      aplicarEstadoBarberoBtnUI(res?.activo !== false, res?.desde || null);
+      if (siguiente) {
+        if ('Notification' in window && Notification.permission === 'default') {
+          Notification.requestPermission().catch(() => {});
+        }
+        reproducirAvisoSonoro();
+        mostrarToast('Jornada activa: alertas habilitadas y turnos en pausa colocados de primero.', 'success');
+        await cargarTurnos();
+      } else {
+        mostrarToast('Modo Inactivo: alertas silenciadas. Las nuevas reservas quedarán en cola prioritaria.', 'info');
+      }
+    } catch (err) {
+      mostrarToast(err?.message || 'No se pudo cambiar tu estado de disponibilidad.', 'error');
+    } finally {
+      btn.disabled = false;
     }
   });
 }
@@ -2006,6 +2071,7 @@ function reproducirAvisoSonoro() {
 }
 
 function notificarNuevoTurno(reserva) {
+  if (!estadoBarberoActivo) return;
   reproducirAvisoSonoro();
   const msg = `Nuevo turno: ${reserva.cliente} (${reserva.fecha} ${reserva.hora})`;
   mostrarToast(msg, 'success');

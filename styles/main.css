@@ -446,10 +446,12 @@ a:hover {
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
 }
 
 .password-input-wrap .password-input {
-  padding-right: 44px;
+  width: 100%;
+  padding-right: 46px;
 }
 
 .btn-toggle-password {
@@ -460,8 +462,8 @@ a:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -469,6 +471,18 @@ a:hover {
   color: var(--text-muted);
   cursor: pointer;
   transition: var(--transition);
+  z-index: 2;
+}
+
+.btn-toggle-password svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
+.btn-toggle-password svg[hidden] {
+  display: none !important;
 }
 
 .btn-toggle-password:hover,
@@ -2280,4 +2294,174 @@ footer {
 
 .servicio-admin-card.is-inactive {
   opacity: 0.65;
+}
+
+/* ==========================================================================
+ * BARRA INFERIOR HORIZONTAL (/barbero) Y ESTADO ACTIVO / INACTIVO
+ * ========================================================================== */
+
+body.has-bottom-nav {
+  padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
+}
+
+.barbero-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 4px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: rgba(15, 18, 23, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border-color);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.38);
+}
+
+.barbero-bottom-item {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 50px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  transition: color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.barbero-bottom-item svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.barbero-bottom-item span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.barbero-bottom-item:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.barbero-bottom-item:active {
+  transform: scale(0.97);
+}
+
+.barbero-bottom-item.active {
+  color: var(--primary);
+  background: rgba(212, 175, 55, 0.12);
+}
+
+.barbero-bottom-item.active::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 22%;
+  right: 22%;
+  height: 2.5px;
+  border-radius: 0 0 3px 3px;
+  background: var(--primary);
+}
+
+@media (min-width: 769px) {
+  .barbero-bottom-nav {
+    justify-content: center;
+    gap: 14px;
+  }
+
+  .barbero-bottom-item {
+    flex: 0 1 140px;
+    flex-direction: row;
+    gap: 8px;
+    font-size: 0.84rem;
+    min-height: 46px;
+  }
+}
+
+.hero-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.hero-status-row .hero-tag {
+  margin-bottom: 0;
+}
+
+.barbero-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-main);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition);
+  white-space: nowrap;
+}
+
+.barbero-status-pill .status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  flex-shrink: 0;
+}
+
+.barbero-status-pill.is-activo {
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.12);
+  color: #86efac;
+}
+
+.barbero-status-pill.is-activo .status-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+}
+
+.barbero-status-pill.is-inactivo {
+  border-color: rgba(239, 68, 68, 0.48);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+
+.barbero-status-pill.is-inactivo .status-dot {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+}
+
+.barbero-status-pill:hover {
+  filter: brightness(1.1);
+}
+
+.tag-badge.prioridad {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.4);
 }
