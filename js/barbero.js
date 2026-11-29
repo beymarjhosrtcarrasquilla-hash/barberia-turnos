@@ -22,6 +22,9 @@ import {
   obtenerPerfilBarberoAsync,
   actualizarCuentaBarberoAsync,
   solicitarRestablecimientoPasswordAsync,
+  obtenerWhatsappActivo,
+  sincronizarWhatsappActivoAsync,
+  cambiarWhatsappActivoAsync,
   formatearFechaISO,
   hoyLocalISO,
   normalizarFecha,
@@ -1557,6 +1560,21 @@ function renderizarServiciosBarbero() {
   });
 }
 
+function actualizarUIWhatsappActivo() {
+  const wa = obtenerWhatsappActivo();
+  const estadoEl = document.getElementById('waActivoEstado');
+  const btnQa = document.getElementById('btnWaModoQa');
+  const btnProd = document.getElementById('btnWaModoProd');
+  const esProd = wa.rolPerfil === 'produccion';
+  if (estadoEl) {
+    estadoEl.textContent = esProd
+      ? `Activo: Producción Frank (${wa.telefonoVisible})`
+      : `Activo: Pruebas QA (${wa.telefonoVisible})`;
+  }
+  if (btnQa) btnQa.classList.toggle('primary', !esProd);
+  if (btnProd) btnProd.classList.toggle('primary', esProd);
+}
+
 async function cargarDatosCuentaBarbero() {
   const nombreIn = document.getElementById('cuentaNombre');
   const emailIn = document.getElementById('cuentaEmail');
@@ -1567,40 +1585,62 @@ async function cargarDatosCuentaBarbero() {
     if (nombreIn && !nombreIn.value) nombreIn.value = actual.nombre || 'Frank';
     emailIn.value = actual.email || '';
   }
-  const perfil = await obtenerPerfilBarberoAsync().catch(() => null);
+  const [perfil] = await Promise.all([
+    obtenerPerfilBarberoAsync().catch(() => null),
+    sincronizarWhatsappActivoAsync().catch(() => null)
+  ]);
   if (perfil) {
     if (nombreIn && perfil.nombre) nombreIn.value = perfil.nombre;
     if (perfil.email) emailIn.value = perfil.email;
     if (pistaIn) pistaIn.value = perfil.pista_password || '';
   }
+  actualizarUIWhatsappActivo();
 }
 
 function configurarEventosCuenta() {
   const form = document.getElementById('formCuentaBarbero');
-  if (!form) return;
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById('btnGuardarCuenta');
-    const nombre = document.getElementById('cuentaNombre')?.value.trim() || '';
-    const email = document.getElementById('cuentaEmail')?.value.trim() || '';
-    const password = document.getElementById('cuentaPasswordNueva')?.value || '';
-    const pistaPassword = document.getElementById('cuentaPistaPassword')?.value.trim() || '';
-    if (password && password.length < 6) {
-      mostrarToast('La nueva contraseña debe tener al menos 6 caracteres.', 'error');
-      return;
-    }
-    if (btn) btn.disabled = true;
-    try {
-      await actualizarCuentaBarberoAsync({ email, password: password || undefined, pistaPassword, nombre });
-      const passEl = document.getElementById('cuentaPasswordNueva');
-      if (passEl) passEl.value = '';
-      actualizarCabeceraBarbero(true);
-      mostrarToast('Cuenta y seguridad actualizadas.', 'success');
-    } catch (err) {
-      mostrarToast(err.message || 'No se pudieron guardar los cambios.', 'error');
-    } finally {
-      if (btn) btn.disabled = false;
-    }
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btnGuardarCuenta');
+      const nombre = document.getElementById('cuentaNombre')?.value.trim() || '';
+      const email = document.getElementById('cuentaEmail')?.value.trim() || '';
+      const password = document.getElementById('cuentaPasswordNueva')?.value || '';
+      const pistaPassword = document.getElementById('cuentaPistaPassword')?.value.trim() || '';
+      if (password && password.length < 6) {
+        mostrarToast('La nueva contraseña debe tener al menos 6 caracteres.', 'error');
+        return;
+      }
+      if (btn) btn.disabled = true;
+      try {
+        await actualizarCuentaBarberoAsync({ email, password: password || undefined, pistaPassword, nombre });
+        const passEl = document.getElementById('cuentaPasswordNueva');
+        if (passEl) passEl.value = '';
+        actualizarCabeceraBarbero(true);
+        mostrarToast('Cuenta y seguridad actualizadas.', 'success');
+      } catch (err) {
+        mostrarToast(err.message || 'No se pudieron guardar los cambios.', 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-wa-rol]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const rol = btn.dataset.waRol;
+      if (!rol) return;
+      btn.disabled = true;
+      try {
+        const res = await cambiarWhatsappActivoAsync(rol);
+        actualizarUIWhatsappActivo();
+        mostrarToast(`WhatsApp activo cambiado a ${res.telefono_visible}.`, 'success');
+      } catch (err) {
+        mostrarToast(err.message || 'No se pudo cambiar el WhatsApp activo.', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
   });
 }
 

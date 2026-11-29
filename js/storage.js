@@ -18,9 +18,8 @@ const STORAGE_KEYS = {
 };
 
 // Configuración centralizada del negocio (FrankBarber - Cali, Colombia)
-// [BASE LISTA PARA ENTREGA CLIENTE]:
-// Reemplazar los marcadores de WhatsApp e Instagram abajo cuando el cliente confirme los definitivos.
-// Todos los enlaces del sitio ([data-negocio-wa], [data-negocio-ig], [data-negocio="..."]) se sincronizan desde aquí.
+// Todos los enlaces del sitio ([data-negocio-wa], [data-negocio-ig], [data-negocio="..."]) se sincronizan desde aquí
+// y se actualizan dinámicamente según el perfil de WhatsApp activo en Supabase (Pruebas Beymar vs Producción Frank).
 export const NEGOCIO_CONFIG = Object.freeze({
   nombre: 'Frank Barber',
   ciudad: 'Cali, Colombia',
@@ -29,11 +28,12 @@ export const NEGOCIO_CONFIG = Object.freeze({
   coordenadasBase: { lat: 3.4495, lng: -76.5070 },
   mapsUrl: 'https://maps.app.goo.gl/bCyamJJ8cXh65JNDA',
   urlPublica: 'https://fran-barbe.pages.dev',
-  // PENDIENTE CLIENTE: actualizar teléfono visible y número WhatsApp real (formato 57XXXXXXXXXX)
-  telefonoVisible: '+57 300 000 0000',
-  whatsapp: '573000000000',
-  whatsappUrl: 'https://wa.me/573000000000',
-  // PENDIENTE CLIENTE: actualizar usuario y URL oficial de Instagram
+  // Por defecto activo el número de pruebas (Beymar) hasta activar producción (Frank: +57 316 1778220)
+  telefonoVisible: '+57 321 6261452',
+  whatsapp: '573216261452',
+  whatsappUrl: 'https://wa.me/573216261452',
+  whatsappProduccion: '573161778220',
+  whatsappPruebas: '573216261452',
   instagram: '@frankbarber',
   instagramUrl: 'https://www.instagram.com/frankbarber/',
   moneda: 'COP',
@@ -829,11 +829,73 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       };
     },
 
+    async consultarCitasTelefono(telefono) {
+      const r = await fetch(`${baseUrl}/rest/v1/rpc/consultar_citas_telefono`, {
+        method: 'POST',
+        headers: buildHeaders(null),
+        body: JSON.stringify({ p_telefono: telefono })
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudieron consultar las citas.'));
+      const rows = await r.json();
+      if (!Array.isArray(rows)) return [];
+      return rows.map((data) => {
+        const s = obtenerServiciosCatalogo({ incluirInactivos: true }).find((x) => x.id === data.servicio_id) || {};
+        const recargo = Number(data.domicilio_recargo) || 0;
+        const basePrecio = Number(s.precio) || 0;
+        return {
+          id: data.id,
+          codigo: data.codigo,
+          servicioId: data.servicio_id,
+          servicioNombre: s.nombre || data.servicio_id,
+          precio: basePrecio + recargo,
+          fecha: data.fecha,
+          hora: normalizarHora(data.hora),
+          estado: data.estado,
+          modalidad: data.modalidad === 'domicilio' ? 'domicilio' : 'barberia',
+          domicilioDireccion: data.domicilio_direccion || '',
+          domicilioDistanciaKm: Number(data.domicilio_distancia_km) || 0,
+          domicilioRecargo: recargo
+        };
+      });
+    },
+
+    async obtenerWhatsappActivo() {
+      const r = await fetch(`${baseUrl}/rest/v1/rpc/obtener_whatsapp_activo`, {
+        method: 'POST',
+        headers: buildHeaders(null),
+        body: JSON.stringify({})
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo obtener WhatsApp activo.'));
+      return r.json();
+    },
+
+    async listarPerfilesWhatsapp() {
+      const token = await asegurarTokenBarbero();
+      const r = await fetch(`${baseUrl}/rest/v1/rpc/listar_perfiles_whatsapp`, {
+        method: 'POST',
+        headers: buildHeaders(token),
+        body: JSON.stringify({})
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudieron listar los perfiles de WhatsApp.'));
+      return r.json();
+    },
+
+    async cambiarWhatsappActivo(rolPerfil) {
+      const token = await asegurarTokenBarbero();
+      const r = await fetch(`${baseUrl}/rest/v1/rpc/cambiar_whatsapp_activo`, {
+        method: 'POST',
+        headers: buildHeaders(token),
+        body: JSON.stringify({ p_rol_perfil: rolPerfil })
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo cambiar el WhatsApp activo.'));
+      return r.json();
+    },
+
     async cancelarReserva(codigo, telefono) {
       const r = await fetch(`${baseUrl}/rest/v1/rpc/cancelar_reserva_cliente`, {
         method: 'POST',
         headers: buildHeaders(null),
-        body: JSON.stringify({ p_codigo: codigo, p_telefono: telefono })
+        body: JSON.stringify({ p_codigo: codigo || '', p_telefono: telefono })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo cancelar la reserva.'));
       return r.json();
@@ -1172,6 +1234,82 @@ export async function crearReservaAsync(datos) {
   return adaptador.crearReserva(validada);
 }
 
+const whatsappActivoState = {
+  whatsapp: NEGOCIO_CONFIG.whatsapp,
+  whatsappUrl: NEGOCIO_CONFIG.whatsappUrl,
+  telefonoVisible: NEGOCIO_CONFIG.telefonoVisible,
+  nombre: NEGOCIO_CONFIG.nombre,
+  rolPerfil: 'qa'
+};
+
+export function obtenerWhatsappActivo() {
+  return { ...whatsappActivoState };
+}
+
+function aplicarWhatsappEnEstado(data) {
+  if (!data || !data.whatsapp) return obtenerWhatsappActivo();
+  const wa = String(data.whatsapp).replace(/\D/g, '');
+  if (!wa) return obtenerWhatsappActivo();
+  whatsappActivoState.whatsapp = wa;
+  whatsappActivoState.whatsappUrl = `https://wa.me/${wa}`;
+  whatsappActivoState.telefonoVisible = data.telefono_visible || `+${wa}`;
+  whatsappActivoState.nombre = data.nombre || NEGOCIO_CONFIG.nombre;
+  whatsappActivoState.rolPerfil = data.rol_perfil || 'qa';
+  inicializarContactoNegocio();
+  return obtenerWhatsappActivo();
+}
+
+export async function sincronizarWhatsappActivoAsync() {
+  if (!esModoSupabase()) return obtenerWhatsappActivo();
+  try {
+    const data = await adaptador.obtenerWhatsappActivo();
+    return aplicarWhatsappEnEstado(data);
+  } catch (err) {
+    console.warn('No se pudo sincronizar WhatsApp activo:', err.message);
+    return obtenerWhatsappActivo();
+  }
+}
+
+export async function listarPerfilesWhatsappAsync() {
+  if (!esModoSupabase()) {
+    return [
+      { nombre: 'Barbero Prueba', email: 'barbero.prueba@frankbarber.local', whatsapp: NEGOCIO_CONFIG.whatsappPruebas, es_whatsapp_activo: whatsappActivoState.rolPerfil === 'qa', rol_perfil: 'qa' },
+      { nombre: 'Frank Barber', email: 'Frank1.200@gmail.com', whatsapp: NEGOCIO_CONFIG.whatsappProduccion, es_whatsapp_activo: whatsappActivoState.rolPerfil === 'produccion', rol_perfil: 'produccion' }
+    ];
+  }
+  return adaptador.listarPerfilesWhatsapp();
+}
+
+export async function cambiarWhatsappActivoAsync(rolPerfil) {
+  if (!esModoSupabase()) {
+    const esProd = rolPerfil === 'produccion';
+    return aplicarWhatsappEnEstado({
+      whatsapp: esProd ? NEGOCIO_CONFIG.whatsappProduccion : NEGOCIO_CONFIG.whatsappPruebas,
+      telefono_visible: esProd ? '+57 316 1778220' : '+57 321 6261452',
+      nombre: esProd ? 'Frank Barber' : 'Barbero Prueba',
+      rol_perfil: esProd ? 'produccion' : 'qa'
+    });
+  }
+  const data = await adaptador.cambiarWhatsappActivo(rolPerfil);
+  return aplicarWhatsappEnEstado(data);
+}
+
+export async function consultarCitasPorTelefonoAsync(telefono) {
+  const tel = normalizarTelefonoCO(telefono);
+  if (!tel) return [];
+  if (!esModoSupabase()) {
+    const telDigits = tel.replace(/\D/g, '');
+    return obtenerReservas()
+      .filter((r) => {
+        const d = String(r.telefono || '').replace(/\D/g, '');
+        return d === telDigits || `57${d}` === telDigits || d === `57${telDigits}`;
+      })
+      .sort((a, b) => `${b.fecha} ${b.hora}`.localeCompare(`${a.fecha} ${a.hora}`))
+      .slice(0, 10);
+  }
+  return adaptador.consultarCitasTelefono(tel);
+}
+
 export async function consultarReservaClienteAsync(codigo, telefono) {
   if (!esModoSupabase()) return consultarReservaCliente(codigo, telefono);
   const cod = sanitizarTexto(codigo, 12).toUpperCase();
@@ -1182,13 +1320,13 @@ export async function consultarReservaClienteAsync(codigo, telefono) {
 
 export async function cancelarReservaClienteAsync(codigo, telefono) {
   if (!esModoSupabase()) return cancelarReservaCliente(codigo, telefono);
-  const cod = sanitizarTexto(codigo, 12).toUpperCase();
+  const cod = codigo ? sanitizarTexto(codigo, 12).toUpperCase() : '';
   const tel = normalizarTelefonoCO(telefono);
-  if (!/^BARB-\d{3,4}$/.test(cod) || !tel) {
-    throw new Error('Código o teléfono inválido.');
+  if (!tel) {
+    throw new Error('Ingresa un número de teléfono válido.');
   }
-  await adaptador.cancelarReserva(cod, tel);
-  return consultarReservaClienteAsync(cod, tel);
+  const res = await adaptador.cancelarReserva(cod, tel);
+  return res;
 }
 
 export async function cargarServiciosAsync({ incluirInactivos = false } = {}) {
@@ -1260,11 +1398,12 @@ export async function enviarTicketSoporteAsync({ origen, categoria = 'falla', me
  */
 export function inicializarContactoNegocio() {
   document.querySelectorAll('[data-negocio]').forEach((el) => {
-    const v = NEGOCIO_CONFIG[el.dataset.negocio];
+    const key = el.dataset.negocio;
+    const v = key === 'telefonoVisible' ? whatsappActivoState.telefonoVisible : NEGOCIO_CONFIG[key];
     if (v) el.textContent = v;
   });
   document.querySelectorAll('[data-negocio-wa]').forEach((el) => {
-    if (NEGOCIO_CONFIG.whatsappUrl) el.href = NEGOCIO_CONFIG.whatsappUrl;
+    if (whatsappActivoState.whatsappUrl) el.href = whatsappActivoState.whatsappUrl;
   });
   document.querySelectorAll('[data-negocio-ig]').forEach((el) => {
     if (NEGOCIO_CONFIG.instagramUrl) el.href = NEGOCIO_CONFIG.instagramUrl;

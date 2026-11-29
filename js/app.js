@@ -12,8 +12,10 @@ import {
   construirOcupacionesDetalle,
   cargarDisponibilidadFecha,
   crearReservaAsync,
-  consultarReservaClienteAsync,
+  consultarCitasPorTelefonoAsync,
   cancelarReservaClienteAsync,
+  obtenerWhatsappActivo,
+  sincronizarWhatsappActivoAsync,
   formatearFechaISO,
   hoyLocalISO,
   formatearCOP,
@@ -81,9 +83,8 @@ const btnWhatsApp = document.getElementById('btnWhatsApp');
 const btnCalendar = document.getElementById('btnCalendar');
 const btnCerrarModal = document.getElementById('btnCerrarModal');
 
-// Consulta / cancelación por código
+// Consulta / cancelación solo con teléfono (sin código)
 const consultaForm = document.getElementById('consultaForm');
-const consultaCodigo = document.getElementById('consultaCodigo');
 const consultaTelefono = document.getElementById('consultaTelefono');
 const consultaResultado = document.getElementById('consultaResultado');
 
@@ -102,8 +103,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   actualizarResumen();
   registrarServiceWorker();
 
-  // Sincronizar servicios reales desde Supabase en segundo plano
-  await cargarServiciosAsync({ incluirInactivos: false });
+  // Sincronizar servicios reales y WhatsApp activo desde Supabase en segundo plano
+  await Promise.all([
+    cargarServiciosAsync({ incluirInactivos: false }),
+    sincronizarWhatsappActivoAsync()
+  ]);
   renderizarServicios();
   actualizarResumen();
 });
@@ -122,11 +126,29 @@ function configurarCompartirWhatsApp() {
 }
 
 /**
- * Sección "¿Ya tienes cita?": consulta o cancela con código + teléfono
+ * Sección "¿Ya tienes cita?": consulta o cancela únicamente con teléfono (sin pedir código)
  */
 function configurarConsultaCita() {
   if (!consultaForm) return;
-  const mostrar = (reserva, mensaje, tipo = 'info') => {
+
+  const construirUrlWhatsAppCita = (reserva) => {
+    const waActivo = obtenerWhatsappActivo();
+    const esDom = reserva.modalidad === 'domicilio';
+    const lineaDom = esDom && reserva.domicilioDireccion
+      ? `\n🛵 Domicilio: ${reserva.domicilioDireccion} (${formatearCOP(reserva.domicilioRecargo || 0)})`
+      : '';
+    const msg = encodeURIComponent(
+      `Hola! Confirmo/consulto mi turno en ${NEGOCIO_CONFIG.nombre}:\n` +
+      `✂️ Servicio: ${reserva.servicioNombre}\n` +
+      `📅 Fecha: ${reserva.fecha} a las ${reserva.hora} hs${lineaDom}\n` +
+      `💵 Total: ${formatearCOP(reserva.precio)}\n` +
+      `📱 Teléfono: ${consultaTelefono.value.trim()}\n` +
+      `¡Gracias!`
+    );
+    return `${waActivo.whatsappUrl}?text=${msg}`;
+  };
+
+  const mostrar = (reservas, mensaje, tipo = 'info') => {
     consultaResultado.textContent = '';
     if (mensaje) {
       const p = document.createElement('p');
@@ -134,53 +156,83 @@ function configurarConsultaCita() {
       p.textContent = mensaje;
       consultaResultado.appendChild(p);
     }
-    if (!reserva) return;
-    const lista = document.createElement('ul');
-    lista.className = 'consulta-detalle';
-    [
-      ['Código', reserva.codigo],
-      ['Servicio', reserva.servicioNombre],
-      ['Fecha y hora', `${reserva.fecha} a las ${reserva.hora} h`],
-      ['Total', formatearCOP(reserva.precio)],
-      ['Estado', reserva.estado]
-    ].forEach(([k, v]) => {
-      const li = document.createElement('li');
-      const b = document.createElement('strong');
-      b.textContent = `${k}: `;
-      li.append(b, document.createTextNode(String(v)));
-      lista.appendChild(li);
-    });
-    consultaResultado.appendChild(lista);
-    if (reserva.estado === 'confirmado' || reserva.estado === 'pendiente') {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn-secondary';
-      btn.textContent = 'Cancelar mi cita';
-      btn.addEventListener('click', async () => {
-        if (!confirm('¿Seguro que deseas cancelar tu cita?')) return;
-        btn.disabled = true;
-        try {
-          const r = await cancelarReservaClienteAsync(consultaCodigo.value, consultaTelefono.value);
-          mostrar(r, 'Tu cita fue cancelada y el horario quedó libre.', 'success');
-          await renderizarSlotsHorarios();
-        } catch (err) {
-          mostrar(null, err.message, 'error');
-        } finally {
-          btn.disabled = false;
-        }
+    const listaCitas = Array.isArray(reservas) ? reservas : (reservas ? [reservas] : []);
+    if (listaCitas.length === 0) return;
+
+    listaCitas.forEach((reserva) => {
+      const card = document.createElement('div');
+      card.className = 'consulta-cita-card';
+      card.style.cssText = 'border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; background: rgba(255,255,255,0.02);';
+
+      const lista = document.createElement('ul');
+      lista.className = 'consulta-detalle';
+      const filas = [
+        ['Servicio', reserva.servicioNombre],
+        ['Fecha y hora', `${reserva.fecha} a las ${reserva.hora} h`],
+        ['Modalidad', reserva.modalidad === 'domicilio' ? `A domicilio (${reserva.domicilioDireccion || 'Cali'})` : 'En barbería'],
+        ['Total', formatearCOP(reserva.precio)],
+        ['Estado', reserva.estado]
+      ];
+      filas.forEach(([k, v]) => {
+        const li = document.createElement('li');
+        const b = document.createElement('strong');
+        b.textContent = `${k}: `;
+        li.append(b, document.createTextNode(String(v)));
+        lista.appendChild(li);
       });
-      consultaResultado.appendChild(btn);
-    }
+      card.appendChild(lista);
+
+      const acciones = document.createElement('div');
+      acciones.style.cssText = 'display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;';
+
+      const linkWa = document.createElement('a');
+      linkWa.href = construirUrlWhatsAppCita(reserva);
+      linkWa.target = '_blank';
+      linkWa.rel = 'noopener noreferrer';
+      linkWa.className = 'btn-secondary';
+      linkWa.style.cssText = 'display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; color: #25d366; border-color: rgba(37, 211, 102, 0.4); flex: 1; min-width: 180px;';
+      linkWa.textContent = '💬 Enviar / confirmar por WhatsApp';
+      acciones.appendChild(linkWa);
+
+      if (reserva.estado === 'confirmado' || reserva.estado === 'pendiente') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-secondary';
+        btn.style.cssText = 'flex: 1; min-width: 140px; color: var(--danger); border-color: rgba(239, 68, 68, 0.35);';
+        btn.textContent = 'Cancelar mi cita';
+        btn.addEventListener('click', async () => {
+          if (!confirm('¿Seguro que deseas cancelar tu cita?')) return;
+          btn.disabled = true;
+          try {
+            await cancelarReservaClienteAsync(reserva.codigo, consultaTelefono.value);
+            const actualizadas = await consultarCitasPorTelefonoAsync(consultaTelefono.value);
+            mostrar(actualizadas, 'Tu cita fue cancelada y el horario quedó libre.', 'success');
+            await renderizarSlotsHorarios();
+          } catch (err) {
+            mostrar(listaCitas, err.message, 'error');
+          } finally {
+            btn.disabled = false;
+          }
+        });
+        acciones.appendChild(btn);
+      }
+
+      card.appendChild(acciones);
+      consultaResultado.appendChild(card);
+    });
   };
 
   consultaForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const r = await consultarReservaClienteAsync(consultaCodigo.value, consultaTelefono.value);
-      if (!r) mostrar(null, 'No encontramos una cita con ese código y teléfono.', 'error');
-      else mostrar(r, '', 'info');
+      const lista = await consultarCitasPorTelefonoAsync(consultaTelefono.value);
+      if (!lista || lista.length === 0) {
+        mostrar([], 'No encontramos citas registradas con ese número de teléfono.', 'error');
+      } else {
+        mostrar(lista, '', 'info');
+      }
     } catch (err) {
-      mostrar(null, err.message, 'error');
+      mostrar([], err.message, 'error');
     }
   });
 }
@@ -1039,8 +1091,9 @@ function mostrarModalConfirmacion(reserva) {
     `💵 Total: ${formatearCOP(totalFinal)}\n` +
     `Quedo atento a la confirmación. ¡Gracias!`
   );
-  // WhatsApp de FrankBarber
-  btnWhatsApp.href = `${NEGOCIO_CONFIG.whatsappUrl}?text=${mensajeWhatsApp}`;
+  // WhatsApp del barbero activo (Pruebas Beymar o Producción Frank)
+  const waActivo = obtenerWhatsappActivo();
+  btnWhatsApp.href = `${waActivo.whatsappUrl}?text=${mensajeWhatsApp}`;
 
   // Generador de archivo .ics para Google Calendar y Apple Calendar
   btnCalendar.onclick = () => generarArchivoICS(reserva);
