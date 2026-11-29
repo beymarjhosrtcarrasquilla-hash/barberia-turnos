@@ -23,7 +23,7 @@ create table if not exists public.reservas (
   servicio_id text not null references public.servicios(id),
   fecha date not null,
   hora time not null,
-  estado text not null default 'pendiente' check (estado in ('pendiente','confirmado','completado','cancelado')),
+  estado text not null default 'pendiente' check (estado in ('pendiente','confirmado','confirmada','completado','atendida','cancelado','cancelada')),
   notas text check (notas is null or char_length(notas) <= 300),
   creado_en timestamptz not null default now()
 );
@@ -47,7 +47,7 @@ create table if not exists public.dias_cerrados (
 
 -- Un solo turno activo por fecha/hora (evita doble reserva)
 create unique index if not exists reservas_slot_unico
-  on public.reservas (fecha, hora) where estado <> 'cancelado';
+  on public.reservas (fecha, hora) where estado not in ('cancelado', 'cancelada');
 
 alter table public.servicios enable row level security;
 alter table public.reservas enable row level security;
@@ -150,7 +150,7 @@ end $$;
 create or replace function public.horas_ocupadas(p_fecha date)
 returns setof time
 language sql security definer stable set search_path = public as $$
-  select hora from public.reservas where fecha = p_fecha and estado <> 'cancelado'
+  select hora from public.reservas where fecha = p_fecha and estado not in ('cancelado', 'cancelada')
   union
   select hora from public.bloqueos_horario where fecha = p_fecha; -- bloqueos del barbero: se ocultan al cliente
 $$;

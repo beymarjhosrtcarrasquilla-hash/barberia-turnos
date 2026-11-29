@@ -1,6 +1,21 @@
 -- FrankBarber: Blindaje anti-spam en crear_reserva y Buzón Privado de Soporte (soporte_tickets)
 -- Respaldo versionado de migración aplicada en Supabase (tubvnxcuwtnyfckkqtpk)
 
+alter table public.reservas
+  alter column estado set default 'pendiente';
+
+alter table public.reservas
+  drop constraint if exists reservas_estado_check;
+
+alter table public.reservas
+  add constraint reservas_estado_check
+  check (estado in ('pendiente', 'confirmado', 'confirmada', 'completado', 'atendida', 'cancelado', 'cancelada'));
+
+drop index if exists public.reservas_slot_unico;
+create unique index if not exists reservas_slot_unico
+  on public.reservas (fecha, hora)
+  where estado not in ('cancelado', 'cancelada');
+
 create or replace function public.crear_reserva(
   p_cliente text, p_telefono text, p_email text, p_servicio_id text,
   p_fecha date, p_hora time, p_notas text
