@@ -1451,25 +1451,35 @@ function construirUrlGoogleCalendar(reserva) {
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
+function escaparTextoICS(texto) {
+  return String(texto || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r?\n/g, '\\n');
+}
+
 /**
  * Genera y descarga un archivo .ics estándar como respaldo para Apple Calendar / Outlook
  */
 function generarArchivoICS(reserva) {
   const { duracionMin, inicioUtc, finUtc } = calcularRangoCalendarioBogota(reserva);
   const formatoStamp = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-  const descripcionIcs = construirDescripcionCalendario(reserva, duracionMin).replace(/\n/g, '\\n');
-  const ubicacionIcs = obtenerUbicacionReserva(reserva);
+  const descripcionIcs = escaparTextoICS(construirDescripcionCalendario(reserva, duracionMin));
+  const ubicacionIcs = escaparTextoICS(obtenerUbicacionReserva(reserva));
+  const resumenIcs = escaparTextoICS(`${NEGOCIO_CONFIG.nombre} — ${reserva.servicioNombre}`);
 
   const icsContent = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     `PRODID:-//${NEGOCIO_CONFIG.nombre}//Turnos Web//ES`,
+    'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
     `UID:${reserva.id || `${reserva.fecha}-${reserva.hora}`}@barberia.local`,
     `DTSTAMP:${formatoStamp(new Date())}`,
     `DTSTART:${inicioUtc}`,
     `DTEND:${finUtc}`,
-    `SUMMARY:${NEGOCIO_CONFIG.nombre} — ${reserva.servicioNombre}`,
+    `SUMMARY:${resumenIcs}`,
     `DESCRIPTION:${descripcionIcs}`,
     `LOCATION:${ubicacionIcs}`,
     'STATUS:CONFIRMED',
@@ -1481,11 +1491,12 @@ function generarArchivoICS(reserva) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `Turno-FrankBarber-${reserva.fecha}-${String(reserva.hora || '').replace(':', '')}.ics`;
+  const horaArchivo = String(reserva.hora || '').replace(/:/g, '').slice(0, 4);
+  link.download = `Turno-FrankBarber-${reserva.fecha}-${horaArchivo}.ics`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 
   mostrarToast('Archivo de calendario (.ics) descargado.', 'success');
 }
