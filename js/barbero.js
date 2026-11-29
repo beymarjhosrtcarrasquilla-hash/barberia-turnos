@@ -296,7 +296,32 @@ function actualizarCuentaBloqueo() {
   pinMensaje.dataset.bloqueo = bloqueado ? '1' : '0';
 }
 
+function configurarTogglePassword(inputEl, btnEl) {
+  if (!inputEl || !btnEl) return;
+  const eyeOpen = btnEl.querySelector('.icon-eye-open');
+  const eyeClosed = btnEl.querySelector('.icon-eye-closed');
+  const aplicarEstado = (visible) => {
+    inputEl.type = visible ? 'text' : 'password';
+    const label = visible ? 'Ocultar contraseña' : 'Mostrar contraseña';
+    btnEl.setAttribute('aria-label', label);
+    btnEl.setAttribute('title', label);
+    btnEl.setAttribute('aria-pressed', visible ? 'true' : 'false');
+    if (eyeOpen) eyeOpen.hidden = visible;
+    if (eyeClosed) eyeClosed.hidden = !visible;
+  };
+  aplicarEstado(false);
+  btnEl.addEventListener('click', () => {
+    aplicarEstado(inputEl.type === 'password');
+  });
+}
+
 function configurarEventosAuth() {
+  configurarTogglePassword(barberoPassword, document.getElementById('btnTogglePassword'));
+  configurarTogglePassword(
+    document.getElementById('cuentaPasswordNueva'),
+    document.getElementById('btnToggleCuentaPassword')
+  );
+
   if (esModoSupabase()) {
     if (pinTitulo) pinTitulo.textContent = 'Bienvenido, Frank';
     if (pinSubtitulo) pinSubtitulo.textContent = 'Inicia sesión con tu correo y contraseña autorizados.';
@@ -304,15 +329,21 @@ function configurarEventosAuth() {
       supabaseAuthForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (authMensaje) authMensaje.textContent = '';
+        const email = (barberoEmail?.value || '').trim();
+        const password = barberoPassword?.value || '';
+        if (barberoEmail) barberoEmail.value = email;
         if (authSubmitBtn) authSubmitBtn.disabled = true;
         try {
-          await iniciarSesionBarberoSupabase(barberoEmail.value, barberoPassword.value);
+          await iniciarSesionBarberoSupabase(email, password);
           barberoPassword.value = '';
+          if (barberoPassword.type !== 'password') {
+            document.getElementById('btnTogglePassword')?.click();
+          }
           await verificarAutenticacion();
           mostrarToast('¡Bienvenido, Frank! Sesión iniciada.', 'success');
         } catch (err) {
-          if (authMensaje) authMensaje.textContent = err.message;
-          mostrarToast(err.message, 'error');
+          if (authMensaje) authMensaje.textContent = err.message || 'No se pudo iniciar sesión.';
+          mostrarToast(err.message || 'No se pudo iniciar sesión.', 'error');
         } finally {
           if (authSubmitBtn) authSubmitBtn.disabled = false;
         }

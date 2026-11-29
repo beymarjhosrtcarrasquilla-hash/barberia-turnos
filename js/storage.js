@@ -667,13 +667,36 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
 
     // Autenticación del barbero (Supabase Auth)
     async signIn(email, password) {
-      const r = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
-        method: 'POST',
-        headers: buildHeaders(null),
-        body: JSON.stringify({ email: String(email || '').trim(), password: String(password || '') })
-      });
+      const emailLimpio = String(email || '').trim();
+      const clave = String(password || '');
+      if (!emailLimpio || !clave) {
+        throw new Error('Ingresa tu correo y contraseña.');
+      }
+      let r;
+      try {
+        r = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
+          method: 'POST',
+          headers: buildHeaders(null),
+          body: JSON.stringify({ email: emailLimpio, password: clave })
+        });
+      } catch (_) {
+        throw new Error('No se pudo conectar con el servidor. Verifica tu conexión e inténtalo de nuevo.');
+      }
       if (!r.ok) {
-        throw new Error(await parseError(r, 'Correo o contraseña incorrectos.'));
+        let errCode = '';
+        let errMsg = '';
+        try {
+          const err = await r.json();
+          errCode = String(err.error_code || err.code || '').toLowerCase();
+          errMsg = String(err.error_description || err.msg || err.message || '');
+        } catch (_) {}
+        if (errCode === 'invalid_credentials' || /invalid login credentials/i.test(errMsg)) {
+          throw new Error('Correo o contraseña incorrectos.');
+        }
+        if (errCode === 'email_not_confirmed' || /email not confirmed/i.test(errMsg)) {
+          throw new Error('Tu correo aún no ha sido confirmado.');
+        }
+        throw new Error(errMsg || 'Correo o contraseña incorrectos.');
       }
       const data = await r.json();
       const sesion = {

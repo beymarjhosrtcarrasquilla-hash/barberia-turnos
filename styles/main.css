@@ -442,6 +442,46 @@ a:hover {
   border-color: var(--border-focus);
 }
 
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrap .password-input {
+  padding-right: 44px;
+}
+
+.btn-toggle-password {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.btn-toggle-password:hover,
+.btn-toggle-password:focus-visible {
+  color: var(--primary);
+  background: var(--primary-light);
+  outline: none;
+}
+
+.btn-toggle-password[aria-pressed="true"] {
+  color: var(--primary);
+}
+
 /* Grilla de Horarios */
 .slots-container {
   display: grid;
