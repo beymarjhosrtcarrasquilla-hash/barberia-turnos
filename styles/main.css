@@ -1648,7 +1648,7 @@ footer {
 
 .disponibilidad-timeline {
   position: relative;
-  height: 12px;
+  height: 16px;
   border-radius: var(--radius-full);
   background: rgba(34, 197, 94, 0.18);
   border: 1px solid rgba(34, 197, 94, 0.35);
@@ -1659,7 +1659,17 @@ footer {
   position: absolute;
   top: 0;
   bottom: 0;
-  min-width: 4px;
+  min-width: 6px;
+}
+
+.timeline-seg[data-detalle] {
+  cursor: pointer;
+}
+
+.timeline-seg.is-active {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+  z-index: 3;
 }
 
 .timeline-seg.is-ocupado {
@@ -1719,6 +1729,20 @@ footer {
 
 .legend-dot.is-seleccion {
   background: var(--primary);
+}
+
+.timeline-detalle {
+  display: none;
+  font-size: 0.75rem;
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-sm);
+  padding: 4px 8px;
+}
+
+.timeline-detalle.is-visible {
+  display: block;
 }
 
 .disponibilidad-consulta-estado {

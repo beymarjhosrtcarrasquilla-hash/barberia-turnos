@@ -408,8 +408,10 @@ function renderizarLineaJornada(tramos) {
     const right = clampPct(((t.finMin - minInicio) / totalMin) * 100);
     const width = Math.max(1.2, right - left);
     const clase = t.tipo === 'bloqueado' ? 'is-bloqueado' : 'is-ocupado';
-    const etiqueta = `${t.hora} – ${t.fin} (${t.duracionMinutos} min${t.tipo === 'bloqueado' ? ' · bloqueo' : ''})`;
-    return `<span class="timeline-seg ${clase}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="${escaparHTML(etiqueta)}"></span>`;
+    const prefijoEst = t.esEstimado ? '~' : '';
+    const sufijoTipo = t.tipo === 'bloqueado' ? ' · bloqueo' : '';
+    const etiqueta = `${t.hora} – ${t.fin} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo}) · Libre desde ${t.fin}`;
+    return `<span class="timeline-seg ${clase}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="${escaparHTML(etiqueta)}" data-detalle="${escaparHTML(etiqueta)}" role="button" tabindex="0" aria-label="${escaparHTML(etiqueta)}"></span>`;
   }).join('');
 
   let segSeleccion = '';
@@ -443,6 +445,7 @@ function renderizarLineaJornada(tramos) {
         <span><i class="legend-dot is-bloqueado"></i> Bloqueado</span>
         ${horaSel ? '<span><i class="legend-dot is-seleccion"></i> Tu hora</span>' : ''}
       </div>
+      <div class="timeline-detalle" id="timelineDetalle" aria-live="polite"></div>
     </div>
   `;
 }
@@ -491,7 +494,7 @@ function renderizarResumenDisponibilidad() {
   const chips = tramos.map((t) => {
     const sufijoTipo = t.tipo === 'bloqueado' ? ' · bloqueo' : '';
     const prefijoEst = t.esEstimado ? '~' : '';
-    return `<span class="ocupado-chip ${t.tipo === 'bloqueado' ? 'is-bloqueado' : ''}">${escaparHTML(t.hora)} – ${escaparHTML(t.fin)} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo})</span>`;
+    return `<span class="ocupado-chip ${t.tipo === 'bloqueado' ? 'is-bloqueado' : ''}">${escaparHTML(t.hora)} – ${escaparHTML(t.fin)} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo}) · Libre desde ${escaparHTML(t.fin)}</span>`;
   }).join('');
 
   disponibilidadOcupados.innerHTML = `
@@ -500,6 +503,26 @@ function renderizarResumenDisponibilidad() {
     ${timelineHtml}
     ${estadoHtml}
   `;
+
+  const detalleEl = disponibilidadOcupados.querySelector('#timelineDetalle');
+  if (detalleEl) {
+    const segs = disponibilidadOcupados.querySelectorAll('.timeline-seg[data-detalle]');
+    segs.forEach((seg) => {
+      const mostrarDetalle = () => {
+        segs.forEach((s) => s.classList.remove('is-active'));
+        seg.classList.add('is-active');
+        detalleEl.textContent = `⏱️ ${seg.getAttribute('data-detalle') || ''}`;
+        detalleEl.classList.add('is-visible');
+      };
+      seg.addEventListener('click', mostrarDetalle);
+      seg.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          mostrarDetalle();
+        }
+      });
+    });
+  }
 }
 
 /**
