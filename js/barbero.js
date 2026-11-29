@@ -13,6 +13,8 @@ import {
   iniciarSesionBarberoSupabase,
   cerrarSesionBarberoSupabase,
   formatearFechaISO,
+  normalizarFecha,
+  normalizarEstadoReserva,
   formatearCOP,
   generarSlotsDisponibles,
   verificarPinBarbero,
@@ -375,6 +377,24 @@ async function ejecutarCambioEstadoLote(nuevoEstado) {
   }
 }
 
+function seleccionarFechaAgenda(nuevaFecha) {
+  const fechaNorm = normalizarFecha(nuevaFecha);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fechaNorm)) {
+    if (fechaFiltroInput) fechaFiltroInput.value = estadoPanel.fechaActual;
+    return false;
+  }
+  estadoPanel.fechaActual = fechaNorm;
+  estadoPanel.alcance = 'dia';
+  if (filtroAlcanceSelect) filtroAlcanceSelect.value = 'dia';
+  if (fechaFiltroInput && fechaFiltroInput.value !== fechaNorm) {
+    fechaFiltroInput.value = fechaNorm;
+  }
+  estadoPanel.seleccionados.clear();
+  actualizarTextoFechaTitulo();
+  cargarTurnos();
+  return true;
+}
+
 /**
  * Configuración de controles de la agenda
  */
@@ -384,12 +404,14 @@ function configurarEventosAgenda() {
   actualizarTextoFechaTitulo();
 
   fechaFiltroInput.addEventListener('change', (e) => {
-    estadoPanel.fechaActual = e.target.value;
-    estadoPanel.alcance = 'dia';
-    if (filtroAlcanceSelect) filtroAlcanceSelect.value = 'dia';
-    estadoPanel.seleccionados.clear();
-    actualizarTextoFechaTitulo();
-    cargarTurnos();
+    seleccionarFechaAgenda(e.target.value);
+  });
+
+  fechaFiltroInput.addEventListener('input', (e) => {
+    const val = normalizarFecha(e.target.value);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val) && (val !== estadoPanel.fechaActual || estadoPanel.alcance !== 'dia')) {
+      seleccionarFechaAgenda(val);
+    }
   });
 
   btnDiaAnterior.addEventListener('click', () => {
@@ -401,13 +423,7 @@ function configurarEventosAgenda() {
   });
 
   btnHoy.addEventListener('click', () => {
-    estadoPanel.fechaActual = formatearFechaISO(new Date());
-    estadoPanel.alcance = 'dia';
-    if (filtroAlcanceSelect) filtroAlcanceSelect.value = 'dia';
-    estadoPanel.seleccionados.clear();
-    fechaFiltroInput.value = estadoPanel.fechaActual;
-    actualizarTextoFechaTitulo();
-    cargarTurnos();
+    seleccionarFechaAgenda(formatearFechaISO(new Date()));
   });
 
   if (filtroAlcanceSelect) {
@@ -507,10 +523,15 @@ function configurarEventosAgenda() {
         notas: notas ? `[Manual Barbero] ${notas}` : '[Agendado en local]'
       });
 
-      mostrarToast(`Turno registrado para ${cliente} a las ${hora} hs.`, 'success');
+      mostrarToast(`Turno registrado para ${cliente} el ${fecha} a las ${hora} hs.`, 'success');
       formManual.reset();
       modalManual.classList.remove('active');
-      await cargarTurnos();
+      const fechaTurno = normalizarFecha(fecha);
+      if (estadoPanel.alcance === 'dia' && /^\d{4}-\d{2}-\d{2}$/.test(fechaTurno) && fechaTurno !== estadoPanel.fechaActual) {
+        seleccionarFechaAgenda(fechaTurno);
+      } else {
+        await cargarTurnos();
+      }
     } catch (err) {
       mostrarToast(err.message, 'error');
     }
@@ -521,13 +542,7 @@ function configurarEventosAgenda() {
 function cambiarDia(offset) {
   const d = new Date(estadoPanel.fechaActual + 'T00:00:00');
   d.setDate(d.getDate() + offset);
-  estadoPanel.fechaActual = formatearFechaISO(d);
-  estadoPanel.alcance = 'dia';
-  if (filtroAlcanceSelect) filtroAlcanceSelect.value = 'dia';
-  estadoPanel.seleccionados.clear();
-  fechaFiltroInput.value = estadoPanel.fechaActual;
-  actualizarTextoFechaTitulo();
-  cargarTurnos();
+  seleccionarFechaAgenda(formatearFechaISO(d));
 }
 
 function actualizarTextoFechaTitulo() {
@@ -558,21 +573,32 @@ function actualizarTextoFechaTitulo() {
 async function cargarTurnos() {
   let todas = [];
   let disp = { diaCerrado: false, horasBloqueadas: [] };
-  try {
-    [todas, disp] = await Promise.all([
-      obtenerReservasBarberoAsync(null),
-      cargarDisponibilidadFecha(estadoPanel.fechaActual)
-    ]);
-  } catch (err) {
-    mostrarToast(err.message, 'error');
+  const fechaObjetivo = normalizarFecha(estadoPanel.fechaActual);
+  const [resReservas, resDisp] = await Promise.allSettled([
+    obtenerReservasBarberoAsync(null),
+    cargarDisponibilidadFecha(fechaObjetivo)
+  ]);
+  if (resReservas.status === 'fulfilled' && Array.isArray(resReservas.value)) {
+    todas = resReservas.value;
+  } else if (resReservas.status === 'rejected') {
+    mostrarToast(resReservas.reason?.message || 'No se pudieron cargar los turnos.', 'error');
   }
-  const esPendiente = (r) => String(r.estado || '').trim().toLowerCase() === 'pendiente';
-  const todasDelDia = todas.filter(r => r.fecha === estadoPanel.fechaActual);
+  if (resDisp.status === 'fulfilled' && resDisp.value) {
+    disp = resDisp.value;
+  }
+
+  const normalizadas = todas.map((r) => ({
+    ...r,
+    fecha: normalizarFecha(r.fecha),
+    estado: normalizarEstadoReserva(r.estado)
+  }));
+  const esPendiente = (r) => r.estado === 'pendiente';
+  const todasDelDia = normalizadas.filter(r => r.fecha === fechaObjetivo);
   const reservasDia = todasDelDia.filter(r => !esPendiente(r));
   const reservasBase = estadoPanel.alcance === 'todos'
-    ? todas.filter(r => !esPendiente(r))
+    ? normalizadas.filter(r => !esPendiente(r))
     : reservasDia;
-  const solicitudesPendientes = todas
+  const solicitudesPendientes = normalizadas
     .filter(esPendiente)
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
 
@@ -659,12 +685,19 @@ function construirUrlsWhatsAppSolicitud(cliente, telefono, fecha, hora) {
 
 function mostrarBannerConfirmacionSolicitud({ cliente, telefono, fecha, hora }) {
   if (!solicitudConfirmadaBanner) return;
-  const { waConsultarUrl, waConfirmarUrl } = construirUrlsWhatsAppSolicitud(cliente, telefono, fecha, hora);
+  const fechaNorm = normalizarFecha(fecha);
+  const mostrarVerEnAgenda = estadoPanel.alcance !== 'dia' || fechaNorm !== estadoPanel.fechaActual;
+  const { waConsultarUrl, waConfirmarUrl } = construirUrlsWhatsAppSolicitud(cliente, telefono, fechaNorm, hora);
   solicitudConfirmadaBanner.innerHTML = `
     <div class="solicitud-confirmada-texto">
-      ✅ Cita de <strong>${esc(cliente)}</strong> confirmada para <strong>${esc(formatearEtiquetaFechaSolicitud(fecha))}</strong> a las <strong>${esc(hora)}</strong>.
+      ✅ Cita de <strong>${esc(cliente)}</strong> confirmada para <strong>${esc(formatearEtiquetaFechaSolicitud(fechaNorm))}</strong> a las <strong>${esc(hora)}</strong>.
     </div>
     <div class="solicitud-confirmada-acciones">
+      ${mostrarVerEnAgenda ? `
+        <button type="button" class="nav-btn action-btn" data-ver-fecha="${esc(fechaNorm)}">
+          📅 Ver en agenda
+        </button>
+      ` : ''}
       ${waConsultarUrl ? `
         <a href="${esc(waConsultarUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-whatsapp-alt">
           💬 ¿Te parece bien?
@@ -679,6 +712,13 @@ function mostrarBannerConfirmacionSolicitud({ cliente, telefono, fecha, hora }) 
     </div>
   `;
   solicitudConfirmadaBanner.style.display = 'flex';
+  const btnVerFecha = solicitudConfirmadaBanner.querySelector('[data-ver-fecha]');
+  if (btnVerFecha) {
+    btnVerFecha.addEventListener('click', () => {
+      seleccionarFechaAgenda(btnVerFecha.dataset.verFecha);
+      fechaTitulo?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
   const btnCerrar = solicitudConfirmadaBanner.querySelector('[data-cerrar-banner="1"]');
   if (btnCerrar) {
     btnCerrar.addEventListener('click', () => {

@@ -127,6 +127,27 @@ export function formatearFechaISO(fecha = new Date()) {
   return `${anio}-${mes}-${dia}`;
 }
 
+// Helper: Normaliza hora a HH:MM
+export function normalizarHora(h) {
+  return String(h ?? '').trim().slice(0, 5);
+}
+
+// Helper: Normaliza fecha a YYYY-MM-DD (evita desfases por timestamps ISO o espacios)
+export function normalizarFecha(fecha) {
+  const txt = String(fecha ?? '').trim();
+  const match = txt.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : txt;
+}
+
+// Helper: Normaliza estados equivalentes (confirmado/confirmada, completado/atendida, cancelado/cancelada)
+export function normalizarEstadoReserva(estado) {
+  const e = String(estado ?? '').trim().toLowerCase();
+  if (e === 'confirmado' || e === 'confirmada') return 'confirmado';
+  if (e === 'completado' || e === 'completada' || e === 'atendido' || e === 'atendida') return 'completado';
+  if (e === 'cancelado' || e === 'cancelada') return 'cancelado';
+  return 'pendiente';
+}
+
 // Genera franjas horarias sugeridas según el horario de atención
 export function generarSlotsDisponibles(intervaloMinutos = HORARIOS_CONFIG.intervaloMinutos) {
   const paso = Math.max(10, Math.min(60, Number(intervaloMinutos) || 30));
@@ -156,7 +177,14 @@ export function obtenerReservas() {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     // Migración: purga turnos de demostración heredados de versiones anteriores
-    const limpias = parsed.filter((r) => r && r.esDemo !== true);
+    const limpias = parsed
+      .filter((r) => r && r.esDemo !== true)
+      .map((r) => ({
+        ...r,
+        fecha: normalizarFecha(r.fecha),
+        hora: normalizarHora(r.hora),
+        estado: normalizarEstadoReserva(r.estado)
+      }));
     if (limpias.length !== parsed.length) guardarReservas(limpias);
     return limpias;
   } catch (err) {
@@ -368,9 +396,9 @@ export function actualizarReserva(id, cambios = {}) {
   if (index === -1) return null;
 
   const actual = reservas[index];
-  const nuevaFecha = cambios.fecha !== undefined ? String(cambios.fecha) : actual.fecha;
+  const nuevaFecha = cambios.fecha !== undefined ? normalizarFecha(cambios.fecha) : normalizarFecha(actual.fecha);
   const nuevaHora = cambios.hora !== undefined ? String(cambios.hora).slice(0, 5) : actual.hora;
-  const nuevoEstado = cambios.estado !== undefined ? cambios.estado : actual.estado;
+  const nuevoEstado = cambios.estado !== undefined ? normalizarEstadoReserva(cambios.estado) : normalizarEstadoReserva(actual.estado);
 
   if (cambios.fecha !== undefined && !RE_FECHA.test(nuevaFecha)) {
     throw new Error('Fecha inválida.');
@@ -505,8 +533,6 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     }
   };
 
-  const normalizarHora = (h) => String(h || '').slice(0, 5);
-
   const enriquecerReserva = (row) => {
     const s = SERVICIOS.find((x) => x.id === row.servicio_id) || {};
     const duracionBase = Number(s.duracionMinutos) || 30;
@@ -520,9 +546,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       servicioNombre: s.nombre || row.servicio_id,
       precio: Number(s.precio) || 0,
       duracionMinutos: extraerDuracionDeNotas(row.notas, duracionBase),
-      fecha: row.fecha,
+      fecha: normalizarFecha(row.fecha),
       hora: normalizarHora(row.hora),
-      estado: row.estado,
+      estado: normalizarEstadoReserva(row.estado),
       notas: row.notas || '',
       creadoEn: row.creado_en
     };
@@ -747,8 +773,8 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
           telefono: reserva.telefono,
           email: reserva.email || null,
           servicio_id: reserva.servicioId,
-          fecha: reserva.fecha,
-          hora: reserva.hora,
+          fecha: normalizarFecha(reserva.fecha),
+          hora: normalizarHora(reserva.hora),
           estado: 'confirmado',
           notas: reserva.notas || null
         })
@@ -761,9 +787,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     async actualizarReserva(id, cambios = {}) {
       const token = await asegurarTokenBarbero();
       const payload = {};
-      if (cambios.estado !== undefined) payload.estado = cambios.estado;
-      if (cambios.fecha !== undefined) payload.fecha = cambios.fecha;
-      if (cambios.hora !== undefined) payload.hora = cambios.hora;
+      if (cambios.estado !== undefined) payload.estado = normalizarEstadoReserva(cambios.estado);
+      if (cambios.fecha !== undefined) payload.fecha = normalizarFecha(cambios.fecha);
+      if (cambios.hora !== undefined) payload.hora = normalizarHora(cambios.hora);
       if (cambios.notas !== undefined) payload.notas = cambios.notas || null;
       const r = await fetch(`${baseUrl}/rest/v1/reservas?id=eq.${encodeURIComponent(id)}`, {
         method: 'PATCH',
