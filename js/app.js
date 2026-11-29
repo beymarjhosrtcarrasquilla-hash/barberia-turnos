@@ -100,13 +100,13 @@ let ultimaUbicacionPendiente = null;
 
 // Modal de confirmación
 const confirmacionModal = document.getElementById('confirmacionModal');
-const ticketCodigo = document.getElementById('ticketCodigo');
 const ticketCliente = document.getElementById('ticketCliente');
 const ticketServicio = document.getElementById('ticketServicio');
 const ticketFechaHora = document.getElementById('ticketFechaHora');
 const ticketTotal = document.getElementById('ticketTotal');
 const btnWhatsApp = document.getElementById('btnWhatsApp');
 const btnCalendar = document.getElementById('btnCalendar');
+const btnCalendarIcs = document.getElementById('btnCalendarIcs');
 const btnCerrarModal = document.getElementById('btnCerrarModal');
 
 // Consulta / cancelación solo con teléfono (sin código)
@@ -317,6 +317,25 @@ function configurarConsultaCita() {
       linkWa.style.cssText = 'display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; color: #25d366; border-color: rgba(37, 211, 102, 0.4); flex: 1; min-width: 180px;';
       linkWa.textContent = '💬 Enviar / confirmar por WhatsApp';
       acciones.appendChild(linkWa);
+
+      if (reserva.estado !== 'cancelado') {
+        const linkCal = document.createElement('a');
+        linkCal.href = construirUrlGoogleCalendar(reserva);
+        linkCal.target = '_blank';
+        linkCal.rel = 'noopener noreferrer';
+        linkCal.className = 'btn-secondary';
+        linkCal.style.cssText = 'display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; flex: 1; min-width: 165px;';
+        linkCal.textContent = '📅 Añadir a calendario';
+        acciones.appendChild(linkCal);
+
+        const btnIcs = document.createElement('button');
+        btnIcs.type = 'button';
+        btnIcs.className = 'btn-secondary';
+        btnIcs.style.cssText = 'flex: 0 1 auto; min-width: 90px;';
+        btnIcs.textContent = '⬇️ .ics';
+        btnIcs.addEventListener('click', () => generarArchivoICS(reserva));
+        acciones.appendChild(btnIcs);
+      }
 
       if (reserva.estado === 'confirmado' || reserva.estado === 'pendiente') {
         const btn = document.createElement('button');
@@ -1309,7 +1328,6 @@ function mostrarModalConfirmacion(reserva) {
       : 'Tu turno ha quedado asentado en el sistema.';
   }
 
-  ticketCodigo.textContent = reserva.codigo;
   ticketCliente.textContent = reserva.cliente;
   ticketServicio.textContent = reserva.servicioNombre;
   ticketFechaHora.textContent = `${reserva.fecha} a las ${reserva.hora} hs`;
@@ -1334,16 +1352,16 @@ function mostrarModalConfirmacion(reserva) {
   }
   ticketTotal.textContent = formatearCOP(totalFinal);
 
-  // Enlace a WhatsApp de la Barbería con datos pre-cargados
-  const lineaDom = esDomicilio
-    ? `\n🛵 Domicilio: ${reserva.domicilioDireccion} (${formatearCOP(recargo)})`
-    : '';
+  // Enlace a WhatsApp de la Barbería con datos pre-cargados (sin código de reserva)
+  const lineaModalidad = esDomicilio
+    ? `\n📍 Modalidad: A domicilio — ${reserva.domicilioDireccion || 'Cali'} (${formatearCOP(recargo)})`
+    : `\n📍 Modalidad: En barbería (${NEGOCIO_CONFIG.direccion})`;
+  const lineaTel = reserva.telefono ? `\n📱 Teléfono: ${reserva.telefono}` : '';
   const mensajeWhatsApp = encodeURIComponent(
     `Hola! Acabo de solicitar un turno en ${NEGOCIO_CONFIG.nombre}:\n` +
-    `📌 Código: ${reserva.codigo}\n` +
-    `👤 Cliente: ${reserva.cliente}\n` +
+    `👤 Cliente: ${reserva.cliente}${lineaTel}\n` +
     `✂️ Servicio: ${reserva.servicioNombre}\n` +
-    `📅 Fecha: ${reserva.fecha} a las ${reserva.hora} hs${lineaDom}\n` +
+    `📅 Fecha y hora: ${reserva.fecha} a las ${reserva.hora} hs${lineaModalidad}\n` +
     `💵 Total: ${formatearCOP(totalFinal)}\n` +
     `Quedo atento a la confirmación. ¡Gracias!`
   );
@@ -1351,36 +1369,109 @@ function mostrarModalConfirmacion(reserva) {
   const waActivo = obtenerWhatsappActivo();
   btnWhatsApp.href = `${waActivo.whatsappUrl}?text=${mensajeWhatsApp}`;
 
-  // Generador de archivo .ics para Google Calendar y Apple Calendar
-  btnCalendar.onclick = () => generarArchivoICS(reserva);
+  // Enlace directo a Google Calendar + respaldo .ics
+  btnCalendar.href = construirUrlGoogleCalendar(reserva);
+  if (btnCalendarIcs) {
+    btnCalendarIcs.onclick = () => generarArchivoICS(reserva);
+  }
 
   confirmacionModal.classList.add('active');
 }
 
 /**
- * Genera y descarga un archivo .ics estándar para añadir al calendario del cliente
+ * Calcula fechas de inicio/fin en zona horaria America/Bogota (UTC-5)
+ * para Google Calendar (YYYYMMDDTHHmmss) e ICS (YYYYMMDDTHHmmssZ).
+ */
+function calcularRangoCalendarioBogota(reserva) {
+  const [anio, mes, dia] = String(reserva.fecha || '').split('-').map(Number);
+  const [hora, min] = String(reserva.hora || '00:00').split(':').map(Number);
+  const duracionMin = Math.max(15, Number(reserva.duracionMinutos) || 30);
+
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const formatUTC = (ms) => {
+    const d = new Date(ms);
+    return (
+      `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}` +
+      `T${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}00`
+    );
+  };
+
+  const inicioBogotaMs = Date.UTC(anio, mes - 1, dia, hora, min, 0);
+  const finBogotaMs = inicioBogotaMs + duracionMin * 60000;
+  // Colombia (America/Bogota) es UTC-5 todo el año
+  const OFFSET_BOGOTA_MS = 5 * 3600000;
+
+  return {
+    duracionMin,
+    inicioLocal: formatUTC(inicioBogotaMs),
+    finLocal: formatUTC(finBogotaMs),
+    inicioUtc: `${formatUTC(inicioBogotaMs + OFFSET_BOGOTA_MS)}Z`,
+    finUtc: `${formatUTC(finBogotaMs + OFFSET_BOGOTA_MS)}Z`
+  };
+}
+
+function obtenerUbicacionReserva(reserva) {
+  if (reserva.modalidad === 'domicilio') {
+    return `A domicilio — ${reserva.domicilioDireccion || 'Cali'}`;
+  }
+  return `${NEGOCIO_CONFIG.nombre} — ${NEGOCIO_CONFIG.direccion || NEGOCIO_CONFIG.ubicacion}`;
+}
+
+function construirDescripcionCalendario(reserva, duracionMin) {
+  const esDomicilio = reserva.modalidad === 'domicilio';
+  const recargo = esDomicilio ? (Number(reserva.domicilioRecargo) || 0) : 0;
+  const basePrecio = Number(reserva.precio) || 0;
+  const totalMostrar = reserva.total != null ? Number(reserva.total) : (basePrecio + recargo);
+
+  const lineas = [
+    `Servicio: ${reserva.servicioNombre}`,
+    reserva.cliente ? `Cliente: ${reserva.cliente}` : '',
+    `Fecha y hora: ${reserva.fecha} ${reserva.hora} (hora Colombia)`,
+    `Duración: ${duracionMin} min`,
+    `Ubicación: ${obtenerUbicacionReserva(reserva)}`,
+    totalMostrar > 0 ? `Total: ${formatearCOP(totalMostrar)}` : '',
+    reserva.notas ? `Notas: ${reserva.notas}` : ''
+  ].filter(Boolean);
+  return lineas.join('\n');
+}
+
+/**
+ * Construye el enlace oficial de Google Calendar con zona horaria America/Bogota
+ */
+function construirUrlGoogleCalendar(reserva) {
+  const { duracionMin, inicioLocal, finLocal } = calcularRangoCalendarioBogota(reserva);
+  const params = new URLSearchParams({
+    action: 'TEMPLATE',
+    text: `${NEGOCIO_CONFIG.nombre} — ${reserva.servicioNombre}`,
+    dates: `${inicioLocal}/${finLocal}`,
+    ctz: 'America/Bogota',
+    location: obtenerUbicacionReserva(reserva),
+    details: construirDescripcionCalendario(reserva, duracionMin)
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+/**
+ * Genera y descarga un archivo .ics estándar como respaldo para Apple Calendar / Outlook
  */
 function generarArchivoICS(reserva) {
-  const [anio, mes, dia] = reserva.fecha.split('-').map(Number);
-  const [hora, min] = reserva.hora.split(':').map(Number);
-
-  const inicio = new Date(anio, mes - 1, dia, hora, min);
-  const fin = new Date(inicio.getTime() + (reserva.duracionMinutos || 30) * 60000);
-
-  const formatoICS = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const { duracionMin, inicioUtc, finUtc } = calcularRangoCalendarioBogota(reserva);
+  const formatoStamp = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+  const descripcionIcs = construirDescripcionCalendario(reserva, duracionMin).replace(/\n/g, '\\n');
+  const ubicacionIcs = obtenerUbicacionReserva(reserva);
 
   const icsContent = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     `PRODID:-//${NEGOCIO_CONFIG.nombre}//Turnos Web//ES`,
     'BEGIN:VEVENT',
-    `UID:${reserva.id}@barberia.local`,
-    `DTSTAMP:${formatoICS(new Date())}`,
-    `DTSTART:${formatoICS(inicio)}`,
-    `DTEND:${formatoICS(fin)}`,
-    `SUMMARY:${NEGOCIO_CONFIG.nombre}: ${reserva.servicioNombre}`,
-    `DESCRIPTION:Reserva código ${reserva.codigo} para ${reserva.cliente}.\\nNotas: ${reserva.notas || 'Ninguna'}`,
-    `LOCATION:${NEGOCIO_CONFIG.direccion || NEGOCIO_CONFIG.ubicacion} (${NEGOCIO_CONFIG.mapsUrl})`,
+    `UID:${reserva.id || `${reserva.fecha}-${reserva.hora}`}@barberia.local`,
+    `DTSTAMP:${formatoStamp(new Date())}`,
+    `DTSTART:${inicioUtc}`,
+    `DTEND:${finUtc}`,
+    `SUMMARY:${NEGOCIO_CONFIG.nombre} — ${reserva.servicioNombre}`,
+    `DESCRIPTION:${descripcionIcs}`,
+    `LOCATION:${ubicacionIcs}`,
     'STATUS:CONFIRMED',
     'END:VEVENT',
     'END:VCALENDAR'
@@ -1390,7 +1481,7 @@ function generarArchivoICS(reserva) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `Turno-FrankBarber-${reserva.codigo}.ics`;
+  link.download = `Turno-FrankBarber-${reserva.fecha}-${String(reserva.hora || '').replace(':', '')}.ics`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

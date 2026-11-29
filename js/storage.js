@@ -120,9 +120,12 @@ function normalizarConsultaReserva(data = {}) {
   return {
     id: data.id,
     codigo: data.codigo,
+    cliente: data.cliente || data.nombre || '',
     servicioId,
     servicioNombre,
+    duracionMinutos: Number(data.duracion_minutos ?? data.duracionMinutos ?? s.duracionMinutos) || 30,
     precio,
+    total: precio,
     fecha: data.fecha,
     hora: normalizarHora(data.hora),
     estado: data.estado,

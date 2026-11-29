@@ -2444,7 +2444,7 @@ function notificarNuevoTurno(reserva) {
     try {
       new Notification('Frank Barber • Nuevo turno', {
         body: msg,
-        tag: `frankbarber-${reserva.id || reserva.codigo}`
+        tag: `frankbarber-${reserva.id || `${reserva.fecha}-${reserva.hora}`}`
       });
     } catch (_) {}
   }

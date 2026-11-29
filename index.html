@@ -320,10 +320,6 @@
 
       <div class="ticket-box">
         <div class="ticket-row">
-          <span class="ticket-label">Código:</span>
-          <span class="ticket-value ticket-code" id="ticketCodigo">BARB-0000</span>
-        </div>
-        <div class="ticket-row">
           <span class="ticket-label">Cliente:</span>
           <span class="ticket-value" id="ticketCliente">—</span>
         </div>
@@ -353,8 +349,11 @@
         <a id="btnWhatsApp" target="_blank" rel="noopener noreferrer" class="btn-whatsapp">
           Enviar comprobante por WhatsApp
         </a>
-        <button type="button" id="btnCalendar" class="btn-secondary">
-          Añadir a mi calendario (.ics)
+        <a id="btnCalendar" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 6px;">
+          📅 Añadir a calendario
+        </a>
+        <button type="button" id="btnCalendarIcs" class="btn-secondary" style="font-size: 0.85rem;">
+          ⬇️ Descargar archivo .ics
         </button>
         <button type="button" id="btnCerrarModal" class="btn-secondary" style="border: none;">
           Cerrar
