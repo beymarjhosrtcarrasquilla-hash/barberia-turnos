@@ -15,6 +15,13 @@
   --primary: #c5a059;
   --primary-hover: #b38f49;
   --primary-light: rgba(197, 160, 89, 0.08);
+  --barber-blue: #1d4ed8;
+  --barber-blue-dark: #1e40af;
+  --barber-blue-glow: rgba(29, 78, 216, 0.28);
+  --barber-red: #dc2626;
+  --barber-red-dark: #b91c1c;
+  --barber-red-glow: rgba(220, 38, 38, 0.24);
+  --barber-white: #f8fafc;
   
   --text-main: #f2f3f5;
   --text-muted: #8d93a0;
@@ -132,13 +139,13 @@ a:hover {
 }
 
 .brand-logo {
-  width: 34px;
-  height: 34px;
-  padding: 6px;
-  border-radius: 9px;
-  background: rgba(197, 160, 89, 0.1);
-  border: 1px solid rgba(197, 160, 89, 0.32);
-  color: var(--primary);
+  width: 36px;
+  height: 36px;
+  padding: 4px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, rgba(29, 78, 216, 0.14), rgba(15, 16, 19, 0.92) 55%, rgba(220, 38, 38, 0.14));
+  border: 1px solid rgba(197, 160, 89, 0.42);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   flex-shrink: 0;
   display: block;
 }
@@ -321,14 +328,34 @@ a:hover {
   font-weight: 600;
 }
 
-.hero h1 {
-  font-size: clamp(2.45rem, 6.2vw, 4.1rem);
-  font-weight: 800;
-  line-height: 1.06;
-  letter-spacing: -0.025em;
+.hero h1,
+.hero-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   margin-bottom: 14px;
   color: #fff;
-  max-width: 15ch;
+  max-width: 100%;
+}
+
+.hero-welcome {
+  display: block;
+  font-size: clamp(3.05rem, 10.5vw, 5.4rem);
+  font-weight: 900;
+  line-height: 0.96;
+  letter-spacing: -0.035em;
+  color: #ffffff;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.5);
+}
+
+.hero-title-rest {
+  display: block;
+  font-size: clamp(1.35rem, 3.2vw, 2.15rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--text-main);
 }
 
 .hero-brand-accent {
@@ -2702,6 +2729,41 @@ body.has-bottom-nav {
 
 .cuenta-card {
   margin-top: 0;
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+
+.cuenta-card::before,
+.auth-card-barber::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--barber-blue) 0%, var(--barber-white) 50%, var(--barber-red) 100%);
+}
+
+.auth-card-barber {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+}
+
+.auth-emblem-wrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.auth-emblem-wrap .brand-logo {
+  width: 48px;
+  height: 48px;
+  padding: 5px;
+  border-radius: 12px;
 }
 
 .cuenta-estado-row {
@@ -2709,16 +2771,16 @@ body.has-bottom-nav {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 13px 15px;
   border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-color);
+  background: rgba(29, 78, 216, 0.06);
+  border: 1px solid rgba(29, 78, 216, 0.22);
   margin-bottom: 14px;
 }
 
 .cuenta-estado-titulo {
   font-size: 0.92rem;
-  color: var(--text-main);
+  color: var(--barber-white);
 }
 
 .cuenta-acciones-grid {
@@ -2730,9 +2792,32 @@ body.has-bottom-nav {
 .cuenta-accion-btn {
   justify-content: center;
   text-align: center;
-  padding: 10px 12px;
+  padding: 11px 12px;
   font-size: 0.84rem;
   font-weight: 600;
+  border-radius: var(--radius-sm);
+  border-color: rgba(248, 250, 252, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--barber-white);
+}
+
+.cuenta-accion-btn:hover {
+  border-color: rgba(29, 78, 216, 0.55);
+  background: rgba(29, 78, 216, 0.14);
+  color: #fff;
+}
+
+.cuenta-accion-btn.primary {
+  background: linear-gradient(135deg, var(--barber-blue) 0%, var(--barber-blue-dark) 100%);
+  border-color: rgba(248, 250, 252, 0.24);
+  color: #fff;
+  box-shadow: 0 4px 14px var(--barber-blue-glow);
+}
+
+.cuenta-accion-btn.primary:hover {
+  background: linear-gradient(135deg, #2563eb 0%, var(--barber-blue) 100%);
+  border-color: rgba(248, 250, 252, 0.4);
+  color: #fff;
 }
 
 .cuenta-url-preview {
@@ -2993,10 +3078,65 @@ body.has-bottom-nav {
 .hero-cta-btn {
   width: auto;
   min-width: 190px;
-  min-height: 48px;
+  min-height: 50px;
   margin-top: 0;
-  padding: 12px 22px;
+  padding: 12px 24px;
   font-size: 0.96rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border-radius: var(--radius-md);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  transition: transform 0.16s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+}
+
+.hero-btn-icon {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.hero-cta-primary {
+  background: linear-gradient(135deg, var(--barber-blue) 0%, var(--barber-blue-dark) 100%);
+  color: #ffffff;
+  border: 1px solid rgba(248, 250, 252, 0.28);
+  box-shadow: 0 8px 22px var(--barber-blue-glow), inset 0 2px 0 rgba(255, 255, 255, 0.18);
+  position: relative;
+  overflow: hidden;
+}
+
+.hero-cta-primary::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--barber-red) 0%, var(--barber-white) 50%, var(--barber-blue) 100%);
+}
+
+.hero-cta-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #2563eb 0%, var(--barber-blue) 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(29, 78, 216, 0.4);
+}
+
+.hero-cta-secondary {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--barber-white);
+  border: 1px solid rgba(248, 250, 252, 0.2);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+
+.hero-cta-secondary:hover {
+  background: rgba(220, 38, 38, 0.12);
+  border-color: rgba(220, 38, 38, 0.55);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px var(--barber-red-glow);
 }
 
 .portal-back-bar {

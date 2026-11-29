@@ -21,13 +21,21 @@
   <header class="navbar navbar-barbero">
     <div class="container nav-content">
       <div class="brand">
-        <svg class="brand-logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="6" cy="6" r="3"/>
-          <circle cx="6" cy="18" r="3"/>
-          <path d="M8.12 8.12 12 12"/>
-          <path d="M20 4 8.12 15.88"/>
-          <path d="M14.8 14.8 20 20"/>
-          <circle cx="12" cy="12" r="0.8" fill="currentColor"/>
+        <svg class="brand-logo" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <defs>
+            <clipPath id="barberPoleClipBarbero">
+              <rect x="10" y="7" width="12" height="18" rx="2"/>
+            </clipPath>
+          </defs>
+          <rect x="8.5" y="3.5" width="15" height="3.2" rx="1.6" fill="#c5a059"/>
+          <rect x="10" y="7" width="12" height="18" rx="2" fill="#f8fafc"/>
+          <g clip-path="url(#barberPoleClipBarbero)">
+            <path d="M7 11L25 4V8.5L7 15.5Z" fill="#dc2626"/>
+            <path d="M7 18.5L25 11.5V16L7 23Z" fill="#1d4ed8"/>
+            <path d="M7 26L25 19V23.5L7 30.5Z" fill="#dc2626"/>
+          </g>
+          <rect x="10" y="7" width="12" height="18" rx="2" stroke="#c5a059" stroke-width="1.35"/>
+          <rect x="8.5" y="25.3" width="15" height="3.2" rx="1.6" fill="#c5a059"/>
         </svg>
         <span class="brand-title">Frank Barber <span class="brand-sep" aria-hidden="true">•</span> Barbero</span>
       </div>
@@ -73,9 +81,27 @@
 
   <!-- PANTALLA DE ACCESO DEL BARBERO (Supabase Auth / PIN local) -->
   <section id="authSection" style="display: none; padding: 60px 20px;">
-    <div class="container" style="max-width: 380px; text-align: center;">
-      <div class="booking-panel" style="padding: 28px 24px;">
-        <h2 id="pinTitulo" style="font-size: 1.35rem; margin-bottom: 6px;">Bienvenido, Frank</h2>
+    <div class="container" style="max-width: 400px; text-align: center;">
+      <div class="booking-panel auth-card-barber" style="padding: 30px 24px;">
+        <div class="auth-emblem-wrap" aria-hidden="true">
+          <svg class="brand-logo" viewBox="0 0 32 32" fill="none">
+            <defs>
+              <clipPath id="barberPoleClipAuth">
+                <rect x="10" y="7" width="12" height="18" rx="2"/>
+              </clipPath>
+            </defs>
+            <rect x="8.5" y="3.5" width="15" height="3.2" rx="1.6" fill="#c5a059"/>
+            <rect x="10" y="7" width="12" height="18" rx="2" fill="#f8fafc"/>
+            <g clip-path="url(#barberPoleClipAuth)">
+              <path d="M7 11L25 4V8.5L7 15.5Z" fill="#dc2626"/>
+              <path d="M7 18.5L25 11.5V16L7 23Z" fill="#1d4ed8"/>
+              <path d="M7 26L25 19V23.5L7 30.5Z" fill="#dc2626"/>
+            </g>
+            <rect x="10" y="7" width="12" height="18" rx="2" stroke="#c5a059" stroke-width="1.35"/>
+            <rect x="8.5" y="25.3" width="15" height="3.2" rx="1.6" fill="#c5a059"/>
+          </svg>
+        </div>
+        <h2 id="pinTitulo" style="font-size: 1.4rem; margin-bottom: 6px;">Bienvenido, Frank</h2>
         <p id="pinSubtitulo" style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 20px;">
           Inicia sesión con tu correo y contraseña autorizados.
         </p>
