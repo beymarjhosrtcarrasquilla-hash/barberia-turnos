@@ -786,10 +786,33 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     return h;
   };
 
+  const traducirMensajeError = (raw, fallback) => {
+    const msg = String(raw || '').trim();
+    if (!msg) return fallback;
+    const lower = msg.toLowerCase();
+    if (lower.includes('invalid regular expression') || lower.includes('quantifier')) {
+      return 'Ocurrió un error al validar los datos. Verifica tu teléfono o dirección e inténtalo de nuevo.';
+    }
+    if (lower.includes('duplicate key') || lower.includes('already exists') || lower.includes('unique constraint')) {
+      return 'Ese horario ya fue reservado. Por favor elige otro horario disponible.';
+    }
+    if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('network request failed')) {
+      return 'No se pudo conectar con el servidor. Revisa tu conexión a internet e inténtalo de nuevo.';
+    }
+    if (lower.includes('jwt') || lower.includes('not authenticated') || lower.includes('permission denied')) {
+      return 'Tu sesión no es válida o expiró. Recarga la página e inténtalo de nuevo.';
+    }
+    if (lower.includes('violates check constraint') || lower.includes('invalid input syntax')) {
+      return 'Alguno de los datos ingresados no tiene el formato esperado. Revísalos e inténtalo de nuevo.';
+    }
+    return msg;
+  };
+
   const parseError = async (res, fallback) => {
     try {
       const err = await res.json();
-      return err.error_description || err.msg || err.message || fallback;
+      const raw = err.error_description || err.msg || err.message || '';
+      return traducirMensajeError(raw, fallback);
     } catch (_) {
       return fallback;
     }

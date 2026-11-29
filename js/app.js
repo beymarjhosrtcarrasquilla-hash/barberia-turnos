@@ -62,18 +62,41 @@ const summaryDomicilioWrap = document.getElementById('summaryDomicilioWrap');
 const summaryDomicilio = document.getElementById('summaryDomicilio');
 const summaryPrecio = document.getElementById('summaryPrecio');
 
-// Domicilio progresivo
+// Navegación portal en 2 secciones
+const portalInicio = document.getElementById('portalInicio');
+const portalReservaWrap = document.getElementById('portalReservaWrap');
+const seccionConsulta = document.getElementById('seccionConsulta');
+const btnIrSepararTurno = document.getElementById('btnIrSepararTurno');
+const btnIrConsultarCita = document.getElementById('btnIrConsultarCita');
+const btnVolverInicioReserva = document.getElementById('btnVolverInicioReserva');
+const btnVolverInicioConsulta = document.getElementById('btnVolverInicioConsulta');
+const btnCambiarAConsulta = document.getElementById('btnCambiarAConsulta');
+const btnCambiarAReserva = document.getElementById('btnCambiarAReserva');
+
+// Domicilio progresivo y modal mapa grande
 const btnModBarberia = document.getElementById('btnModBarberia');
 const btnModDomicilio = document.getElementById('btnModDomicilio');
 const domicilioPanel = document.getElementById('domicilioPanel');
 const domicilioDireccionInput = document.getElementById('domicilioDireccion');
+const btnBuscarDireccionDomicilio = document.getElementById('btnBuscarDireccionDomicilio');
+const btnAbrirMapaGrande = document.getElementById('btnAbrirMapaGrande');
 const domicilioDistanciaInput = document.getElementById('domicilioDistanciaInput');
 const domicilioDistanciaLabel = document.getElementById('domicilioDistanciaLabel');
 const domicilioTarifaInfo = document.getElementById('domicilioTarifaInfo');
 const btnUsarMiUbicacion = document.getElementById('btnUsarMiUbicacion');
+const domicilioMapaModal = document.getElementById('domicilioMapaModal');
+const btnCerrarMapaModal = document.getElementById('btnCerrarMapaModal');
+const btnConfirmarUbicacionMapa = document.getElementById('btnConfirmarUbicacionMapa');
+const btnCancelarUbicacionMapa = document.getElementById('btnCancelarUbicacionMapa');
+const modalDomicilioBuscarInput = document.getElementById('modalDomicilioBuscarInput');
+const btnModalBuscarDireccion = document.getElementById('btnModalBuscarDireccion');
+const btnModalMiUbicacion = document.getElementById('btnModalMiUbicacion');
+const modalDomicilioDistancia = document.getElementById('modalDomicilioDistancia');
+const modalDomicilioRecargo = document.getElementById('modalDomicilioRecargo');
 let mapaLeaflet = null;
 let marcadorCliente = null;
 let leafletCargando = false;
+let ultimaUbicacionPendiente = null;
 
 // Modal de confirmación
 const confirmacionModal = document.getElementById('confirmacionModal');
@@ -95,6 +118,7 @@ const consultaResultado = document.getElementById('consultaResultado');
  * Inicialización de la aplicación
  */
 document.addEventListener('DOMContentLoaded', async () => {
+  configurarNavegacionPortal();
   renderizarServicios();
   inicializarContactoNegocio();
   configurarCompartirWhatsApp();
@@ -169,6 +193,41 @@ function configurarEstadoBarberoCliente() {
       sincronizarEstadoBarberoCliente();
     }
   });
+}
+
+/**
+ * Navegación del portal cliente en 2 secciones (Inicio ligero -> Separar turno / Consultar cita)
+ */
+function configurarNavegacionPortal() {
+  const mostrarInicio = () => {
+    if (portalReservaWrap) portalReservaWrap.hidden = true;
+    if (seccionConsulta) seccionConsulta.hidden = true;
+    if (portalInicio) portalInicio.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const abrirReserva = () => {
+    if (seccionConsulta) seccionConsulta.hidden = true;
+    if (portalReservaWrap) {
+      portalReservaWrap.hidden = false;
+      portalReservaWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const abrirConsulta = () => {
+    if (portalReservaWrap) portalReservaWrap.hidden = true;
+    if (seccionConsulta) {
+      seccionConsulta.hidden = false;
+      seccionConsulta.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(() => consultaTelefono?.focus(), 200);
+    }
+  };
+
+  btnIrSepararTurno?.addEventListener('click', abrirReserva);
+  btnIrConsultarCita?.addEventListener('click', abrirConsulta);
+  btnVolverInicioReserva?.addEventListener('click', mostrarInicio);
+  btnVolverInicioConsulta?.addEventListener('click', mostrarInicio);
+  btnCambiarAConsulta?.addEventListener('click', abrirConsulta);
+  btnCambiarAReserva?.addEventListener('click', abrirReserva);
 }
 
 /**
@@ -658,23 +717,28 @@ function renderizarLineaJornada(tramos) {
     segSeleccion = `<span class="timeline-seg is-seleccion" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="Tu selección: ${escaparHTML(horaSel)} – ${escaparHTML(finStr)} (${estadoReserva.duracionSeleccionada} min)"></span>`;
   }
 
-  const medioStr = (() => {
-    const mid = Math.round((minInicio + minFin) / 2 / 30) * 30;
-    const hh = String(Math.floor(mid / 60)).padStart(2, '0');
-    const mm = String(mid % 60).padStart(2, '0');
-    return `${hh}:${mm}`;
-  })();
+  const horaPrimera = Math.ceil(minInicio / 60);
+  const horaUltima = Math.floor(minFin / 60);
+  const marcasHora = [];
+  const etiquetasHora = [];
+  for (let h = horaPrimera; h <= horaUltima; h += 1) {
+    const pct = clampPct(((h * 60 - minInicio) / totalMin) * 100);
+    if (pct > 0 && pct < 100) {
+      marcasHora.push(`<span class="timeline-hour-mark" style="left:${pct.toFixed(2)}%;" aria-hidden="true"></span>`);
+    }
+    const labelH = String(h).padStart(2, '0');
+    etiquetasHora.push(`<span style="left:${pct.toFixed(2)}%;">${labelH}</span>`);
+  }
 
   return `
     <div class="disponibilidad-timeline-wrap">
       <div class="disponibilidad-timeline" role="img" aria-label="Línea visual de disponibilidad de ${escaparHTML(aperturaStr)} a ${escaparHTML(cierreStr)}">
+        ${marcasHora.join('')}
         ${segsTramos}
         ${segSeleccion}
       </div>
-      <div class="timeline-ticks">
-        <span>${escaparHTML(aperturaStr)}</span>
-        <span>${escaparHTML(medioStr)}</span>
-        <span>${escaparHTML(cierreStr)}</span>
+      <div class="timeline-ticks-hours">
+        ${etiquetasHora.join('')}
       </div>
       <div class="timeline-legend">
         <span><i class="legend-dot is-libre"></i> Libre</span>
@@ -806,13 +870,15 @@ function renderizarResumenDisponibilidad() {
 
 function actualizarDomicilioUI(distanciaKm) {
   const km = Math.max(0.2, Math.min(15, Math.round((Number(distanciaKm) || 0.5) * 10) / 10));
+  const recargo = calcularRecargoDomicilio(km);
   estadoReserva.domicilioDistanciaKm = km;
-  estadoReserva.domicilioRecargo = estadoReserva.modalidad === 'domicilio' ? calcularRecargoDomicilio(km) : 0;
+  estadoReserva.domicilioRecargo = estadoReserva.modalidad === 'domicilio' ? recargo : 0;
   if (domicilioDistanciaInput) domicilioDistanciaInput.value = String(km);
   if (domicilioDistanciaLabel) domicilioDistanciaLabel.textContent = `${km.toFixed(1)} km`;
+  if (modalDomicilioDistancia) modalDomicilioDistancia.textContent = `${km.toFixed(1)} km`;
+  if (modalDomicilioRecargo) modalDomicilioRecargo.textContent = formatearCOP(recargo);
   if (domicilioTarifaInfo) {
     const kmExtra = Math.max(0, Math.ceil(Math.max(0, km - 1)));
-    const recargo = calcularRecargoDomicilio(km);
     domicilioTarifaInfo.innerHTML = kmExtra === 0
       ? `Dentro del barrio (0–1 km): <strong>${formatearCOP(recargo)}</strong> fijos.`
       : `Base barrio ($5.000) + ${kmExtra} km extra (${formatearCOP(kmExtra * 5000)}) = <strong>${formatearCOP(recargo)}</strong>.`;
@@ -820,11 +886,83 @@ function actualizarDomicilioUI(distanciaKm) {
   actualizarResumen();
 }
 
+function fijarUbicacionDomicilio(lat, lng) {
+  const base = NEGOCIO_CONFIG.coordenadasBase || { lat: 3.454597, lng: -76.4882507 };
+  ultimaUbicacionPendiente = { lat, lng };
+  if (mapaLeaflet && window.L) {
+    if (!marcadorCliente) {
+      marcadorCliente = window.L.marker([lat, lng], { draggable: true }).addTo(mapaLeaflet);
+      marcadorCliente.on('dragend', () => {
+        const pos = marcadorCliente.getLatLng();
+        fijarUbicacionDomicilio(pos.lat, pos.lng);
+      });
+    } else {
+      marcadorCliente.setLatLng([lat, lng]);
+    }
+    mapaLeaflet.setView([lat, lng], 15);
+  }
+  const dist = calcularDistanciaKm(base.lat, base.lng, lat, lng);
+  actualizarDomicilioUI(Math.max(0.2, dist));
+  return Math.max(0.2, dist);
+}
+
+async function buscarDireccionEnMapa(texto) {
+  const q = String(texto || '').trim();
+  if (q.length < 3) {
+    mostrarToast('Escribe una dirección o barrio en Cali para buscar.', 'error');
+    return;
+  }
+  const consulta = /cali/i.test(q) ? q : `${q}, Cali, Valle del Cauca, Colombia`;
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=co&q=${encodeURIComponent(consulta)}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!res.ok) throw new Error('Error de búsqueda');
+    const data = await res.json();
+    if (!Array.isArray(data) || data.length === 0) {
+      mostrarToast('No encontramos esa dirección exacta. Ábrela en el mapa y marca tu punto.', 'info');
+      return;
+    }
+    const lat = Number(data[0].lat);
+    const lng = Number(data[0].lon);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      mostrarToast('No pudimos ubicar esa dirección. Marca tu punto en el mapa.', 'info');
+      return;
+    }
+    const dist = fijarUbicacionDomicilio(lat, lng);
+    mostrarToast(`Dirección ubicada (${dist.toFixed(1)} km · ${formatearCOP(calcularRecargoDomicilio(dist))}).`, 'success');
+  } catch (_) {
+    mostrarToast('No pudimos buscar la dirección ahora. Puedes marcarla en el mapa.', 'error');
+  }
+}
+
+function usarMiUbicacionDomicilio() {
+  if (!navigator.geolocation) {
+    mostrarToast('Tu navegador no permite geolocalización.', 'error');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      const dist = fijarUbicacionDomicilio(latitude, longitude);
+      mostrarToast(`Ubicación detectada (${dist.toFixed(1)} km · ${formatearCOP(calcularRecargoDomicilio(dist))}).`, 'success');
+    },
+    () => mostrarToast('No pudimos obtener tu ubicación. Toca "Seleccionar ubicación" para marcarla.', 'error'),
+    { enableHighAccuracy: true, timeout: 8000 }
+  );
+}
+
 function cargarLeafletYMapa() {
   const mapEl = document.getElementById('domicilioMap');
   if (!mapEl) return;
   if (mapaLeaflet) {
-    setTimeout(() => mapaLeaflet.invalidateSize(), 120);
+    setTimeout(() => {
+      mapaLeaflet.invalidateSize();
+      if (ultimaUbicacionPendiente) {
+        fijarUbicacionDomicilio(ultimaUbicacionPendiente.lat, ultimaUbicacionPendiente.lng);
+      }
+    }, 150);
     return;
   }
   if (leafletCargando) return;
@@ -847,42 +985,15 @@ function cargarLeafletYMapa() {
       fillOpacity: 0.9
     }).addTo(mapaLeaflet).bindPopup(`<b>Barbería ${NEGOCIO_CONFIG.nombre}</b><br>${NEGOCIO_CONFIG.direccion}`).openPopup();
 
-    const moverPin = (lat, lng) => {
-      if (!marcadorCliente) {
-        marcadorCliente = L.marker([lat, lng], { draggable: true }).addTo(mapaLeaflet);
-        marcadorCliente.on('dragend', () => {
-          const pos = marcadorCliente.getLatLng();
-          const dist = calcularDistanciaKm(base.lat, base.lng, pos.lat, pos.lng);
-          actualizarDomicilioUI(Math.max(0.2, dist));
-        });
-      } else {
-        marcadorCliente.setLatLng([lat, lng]);
-      }
-      const dist = calcularDistanciaKm(base.lat, base.lng, lat, lng);
-      actualizarDomicilioUI(Math.max(0.2, dist));
-    };
+    if (ultimaUbicacionPendiente) {
+      fijarUbicacionDomicilio(ultimaUbicacionPendiente.lat, ultimaUbicacionPendiente.lng);
+    }
 
     mapaLeaflet.on('click', (e) => {
-      moverPin(e.latlng.lat, e.latlng.lng);
+      fijarUbicacionDomicilio(e.latlng.lat, e.latlng.lng);
     });
 
-    if (btnUsarMiUbicacion) {
-      btnUsarMiUbicacion.onclick = () => {
-        if (!navigator.geolocation) {
-          mostrarToast('Tu navegador no permite geolocalización.', 'error');
-          return;
-        }
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const { latitude, longitude } = pos.coords;
-            mapaLeaflet.setView([latitude, longitude], 15);
-            moverPin(latitude, longitude);
-          },
-          () => mostrarToast('No pudimos obtener tu ubicación. Toca el mapa para marcarla.', 'error'),
-          { enableHighAccuracy: true, timeout: 8000 }
-        );
-      };
-    }
+    setTimeout(() => mapaLeaflet?.invalidateSize(), 180);
   };
 
   if (window.L) {
@@ -911,6 +1022,19 @@ function cargarLeafletYMapa() {
   document.head.appendChild(script);
 }
 
+function abrirModalMapaDomicilio() {
+  if (!domicilioMapaModal) return;
+  if (modalDomicilioBuscarInput && domicilioDireccionInput) {
+    modalDomicilioBuscarInput.value = domicilioDireccionInput.value;
+  }
+  domicilioMapaModal.classList.add('active');
+  cargarLeafletYMapa();
+}
+
+function cerrarModalMapaDomicilio() {
+  domicilioMapaModal?.classList.remove('active');
+}
+
 function configurarDomicilioProgresivo() {
   const activarModalidad = (mod) => {
     estadoReserva.modalidad = mod === 'domicilio' ? 'domicilio' : 'barberia';
@@ -921,12 +1045,38 @@ function configurarDomicilioProgresivo() {
 
     if (estadoReserva.modalidad === 'domicilio') {
       actualizarDomicilioUI(estadoReserva.domicilioDistanciaKm || 0.5);
-      cargarLeafletYMapa();
     } else {
       estadoReserva.domicilioRecargo = 0;
       actualizarResumen();
     }
   };
+
+  btnUsarMiUbicacion?.addEventListener('click', usarMiUbicacionDomicilio);
+  btnModalMiUbicacion?.addEventListener('click', usarMiUbicacionDomicilio);
+  btnAbrirMapaGrande?.addEventListener('click', abrirModalMapaDomicilio);
+  btnCerrarMapaModal?.addEventListener('click', cerrarModalMapaDomicilio);
+  btnCancelarUbicacionMapa?.addEventListener('click', cerrarModalMapaDomicilio);
+  domicilioMapaModal?.addEventListener('click', (e) => {
+    if (e.target === domicilioMapaModal) cerrarModalMapaDomicilio();
+  });
+
+  btnConfirmarUbicacionMapa?.addEventListener('click', () => {
+    if (domicilioDireccionInput && modalDomicilioBuscarInput && modalDomicilioBuscarInput.value.trim()) {
+      domicilioDireccionInput.value = modalDomicilioBuscarInput.value.trim();
+    }
+    cerrarModalMapaDomicilio();
+    const km = estadoReserva.domicilioDistanciaKm || 0.5;
+    mostrarToast(`Ubicación confirmada (${km.toFixed(1)} km · ${formatearCOP(calcularRecargoDomicilio(km))}).`, 'success');
+  });
+
+  btnBuscarDireccionDomicilio?.addEventListener('click', () => {
+    buscarDireccionEnMapa(domicilioDireccionInput?.value);
+  });
+  btnModalBuscarDireccion?.addEventListener('click', () => {
+    const val = modalDomicilioBuscarInput?.value;
+    if (domicilioDireccionInput && val) domicilioDireccionInput.value = val;
+    buscarDireccionEnMapa(val);
+  });
 
   if (btnModBarberia) btnModBarberia.addEventListener('click', () => activarModalidad('barberia'));
   if (btnModDomicilio) btnModDomicilio.addEventListener('click', () => activarModalidad('domicilio'));

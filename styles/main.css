@@ -2664,3 +2664,136 @@ body.has-bottom-nav {
   justify-content: center;
   gap: 8px;
 }
+
+/* Portal cliente en 2 secciones */
+.hero-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 18px 0 20px;
+}
+
+.hero-cta-btn {
+  width: auto;
+  min-width: 185px;
+  margin-top: 0;
+  padding: 13px 22px;
+  font-size: 0.96rem;
+}
+
+.portal-back-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0 18px;
+}
+
+/* Rayitas por hora en barra de ocupación */
+.timeline-hour-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.32);
+  z-index: 4;
+  pointer-events: none;
+}
+
+.timeline-ticks-hours {
+  position: relative;
+  height: 14px;
+  font-size: 0.64rem;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline-ticks-hours span {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.timeline-ticks-hours span:first-child {
+  transform: none;
+}
+
+.timeline-ticks-hours span:last-child {
+  transform: translateX(-100%);
+}
+
+/* Domicilio: búsqueda + modal mapa grande */
+.domicilio-search-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.domicilio-search-row .form-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn-domicilio-buscar {
+  white-space: nowrap;
+  padding: 0 12px;
+}
+
+.btn-domicilio-mapa {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  color: var(--primary);
+  border-color: rgba(212, 175, 55, 0.45);
+  background: rgba(212, 175, 55, 0.1);
+}
+
+.modal-card-mapa {
+  max-width: 720px;
+  width: 95vw;
+  padding: 18px;
+}
+
+.modal-mapa-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.domicilio-map-grande {
+  width: 100%;
+  height: min(52vh, 400px);
+  min-height: 260px;
+  margin-top: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.modal-mapa-resumen {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-color);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 540px) {
+  .hero-cta-btn {
+    width: 100%;
+  }
+  .domicilio-search-row {
+    flex-wrap: wrap;
+  }
+  .timeline-ticks-hours span:nth-child(even):not(:last-child) {
+    opacity: 0.65;
+  }
+}

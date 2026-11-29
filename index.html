@@ -38,8 +38,8 @@
     </div>
   </header>
 
-  <!-- Presentación Sobria -->
-  <section class="hero">
+  <!-- Presentación Sobria (Sección 1: Entrada) -->
+  <section class="hero" id="portalInicio">
     <div class="container">
       <div class="hero-status-row">
         <span class="hero-tag">Atención con cita previa</span>
@@ -48,38 +48,39 @@
           <span class="status-label">Consultando estado...</span>
         </button>
       </div>
-      <h1>Cortes de precisión y barbería clásica.</h1>
-      <p>Selecciona el servicio y agenda tu horario en pocos pasos.</p>
-      
+      <h1>Bienvenido a Frank Barber</h1>
+      <p>Cortes de precisión y barbería clásica.</p>
+
+      <div class="hero-cta-row">
+        <button type="button" id="btnIrSepararTurno" class="btn-primary-large hero-cta-btn">
+          ✂️ Separar turno
+        </button>
+        <button type="button" id="btnIrConsultarCita" class="btn-secondary hero-cta-btn">
+          🔍 Consultar cita
+        </button>
+      </div>
+
       <div class="hero-meta">
         <span>Ubicación: <strong data-negocio="direccion">Calle 63, Las Ceibas / Sector La Nueva Base, Cali</strong></span>
-        <a data-negocio-maps href="https://maps.app.goo.gl/bCyamJJ8cXh65JNDA" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem;">📍 Ver en Google Maps</a>
-        <span>Horario: <strong>Lun a Sáb 09:00 – 20:00 (9:00 AM – 8:00 PM)</strong></span>
+        <span>Horario: <strong>Lun a Sáb 09:00 – 20:00</strong></span>
+        <a data-negocio-maps href="https://maps.app.goo.gl/bCyamJJ8cXh65JNDA" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem;">📍 Google Maps</a>
         <a id="btnWhatsAppHero" data-negocio-wa href="https://wa.me/573216261452" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #25d366; border-color: rgba(37, 211, 102, 0.35);">💬 WhatsApp (<span data-negocio="telefonoVisible">+57 321 6261452</span>)</a>
         <a id="btnInstagramHero" data-negocio-ig href="https://www.instagram.com/frankbarber/" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #f472b6; border-color: rgba(244, 114, 182, 0.35);">📸 Instagram (<span data-negocio="instagram">@frankbarber</span>)</a>
       </div>
-
-      <!-- Ventanita mini y discreta de ubicación en Cali -->
-      <a data-negocio-maps href="https://maps.app.goo.gl/bCyamJJ8cXh65JNDA" target="_blank" rel="noopener noreferrer" class="location-card" aria-label="Ver ubicación en Google Maps">
-        <span class="location-pin-box" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11z"/>
-            <circle cx="12" cy="10" r="2.3"/>
-          </svg>
-        </span>
-        <span class="location-info">
-          <span class="location-title">Cali • Mapa ↗</span>
-          <span class="location-sub">Las Ceibas, Cl. 63</span>
-        </span>
-      </a>
     </div>
   </section>
 
-  <!-- Contenido Principal -->
+  <!-- Contenido Principal (Sección 2: Reserva y Consulta) -->
   <main class="container">
 
-    <!-- 1. Catálogo de Servicios -->
-    <section id="seccionServicios">
+    <div id="portalReservaWrap" hidden>
+      <div class="portal-back-bar">
+        <button type="button" id="btnVolverInicioReserva" class="nav-btn">← Volver al inicio</button>
+        <button type="button" id="btnCambiarAConsulta" class="nav-btn">🔍 Consultar cita</button>
+      </div>
+
+      <!-- 1. Catálogo de Servicios -->
+      <section id="seccionServicios">
       <div class="section-header">
         <h2 class="section-title">1. Selecciona el servicio</h2>
         <p class="section-desc">Elige el tratamiento que deseas para tu visita.</p>
@@ -185,14 +186,16 @@
             <div id="domicilioPanel" class="domicilio-panel" hidden>
               <div class="form-group" style="margin-bottom: 10px;">
                 <label for="domicilioDireccion" class="form-label">Dirección y referencia *</label>
-                <input type="text" id="domicilioDireccion" class="form-input" maxlength="200" placeholder="Ej: Calle 65 # 8-20, Barrio La Nueva Base, casa reja negra">
+                <div class="domicilio-search-row">
+                  <input type="text" id="domicilioDireccion" class="form-input" maxlength="200" placeholder="Ej: Calle 65 # 8-20, Barrio La Nueva Base, casa reja negra">
+                  <button type="button" id="btnBuscarDireccionDomicilio" class="nav-btn btn-domicilio-buscar">🔍 Buscar</button>
+                </div>
               </div>
 
               <div class="domicilio-map-header">
-                <span class="field-hint">Toca el mapa en Cali para ubicar tu punto desde Frank Barber (La Nueva Base).</span>
-                <button type="button" id="btnUsarMiUbicacion" class="nav-btn" style="padding: 4px 10px; font-size: 0.78rem;">📍 Mi ubicación</button>
+                <button type="button" id="btnUsarMiUbicacion" class="nav-btn" style="padding: 6px 12px; font-size: 0.82rem;">📍 Mi ubicación</button>
+                <button type="button" id="btnAbrirMapaGrande" class="nav-btn btn-domicilio-mapa">🗺️ Seleccionar ubicación</button>
               </div>
-              <div id="domicilioMap" class="domicilio-map" aria-label="Mapa para seleccionar punto de domicilio en Cali"></div>
 
               <div class="domicilio-distancia-row">
                 <label for="domicilioDistanciaInput" class="form-label" style="margin: 0;">Distancia estimada: <strong id="domicilioDistanciaLabel">0.5 km</strong></label>
@@ -248,9 +251,14 @@
 
       </div>
     </section>
+    </div> <!-- /#portalReservaWrap -->
 
     <!-- Consulta / cancelación por el cliente (solo teléfono, sin código) -->
-    <section class="booking-panel" id="seccionConsulta" style="margin-top: 24px;">
+    <section class="booking-panel" id="seccionConsulta" style="margin-top: 24px;" hidden>
+      <div class="portal-back-bar" style="margin-bottom: 14px;">
+        <button type="button" id="btnVolverInicioConsulta" class="nav-btn">← Volver al inicio</button>
+        <button type="button" id="btnCambiarAReserva" class="nav-btn">✂️ Separar turno</button>
+      </div>
       <div class="section-header" style="margin-top: 0;">
         <h2 class="section-title">¿Ya tienes cita? Consulta o cancela con tu teléfono</h2>
         <p class="section-desc">Ingresa el número de teléfono con el que reservaste para ver tu turno, enviarlo por WhatsApp o cancelarlo.</p>
@@ -266,6 +274,43 @@
     </section>
 
   </main>
+
+  <!-- Modal Mapa Grande Domicilio -->
+  <div class="modal-overlay" id="domicilioMapaModal" role="dialog" aria-modal="true" aria-labelledby="domicilioMapaTitulo">
+    <div class="modal-card modal-card-mapa">
+      <div class="modal-mapa-header">
+        <div>
+          <h2 id="domicilioMapaTitulo" style="font-size: 1.15rem; margin: 0;">Selecciona tu ubicación</h2>
+          <p style="font-size: 0.82rem; color: var(--text-muted); margin: 2px 0 0;">Centrado en Frank Barber (Cali). Toca el mapa o mueve el pin.</p>
+        </div>
+        <button type="button" id="btnCerrarMapaModal" class="nav-btn" aria-label="Cerrar mapa" style="padding: 4px 10px;">✕</button>
+      </div>
+
+      <div class="domicilio-search-row" style="margin-top: 10px;">
+        <input type="text" id="modalDomicilioBuscarInput" class="form-input" maxlength="200" placeholder="Buscar dirección en Cali (ej: Calle 65 # 8-20)...">
+        <button type="button" id="btnModalBuscarDireccion" class="nav-btn btn-domicilio-buscar">🔍 Buscar</button>
+        <button type="button" id="btnModalMiUbicacion" class="nav-btn" style="white-space: nowrap;">📍 Mi ubicación</button>
+      </div>
+
+      <div id="domicilioMap" class="domicilio-map-grande" aria-label="Mapa grande para seleccionar punto de domicilio en Cali"></div>
+
+      <div class="modal-mapa-resumen">
+        <div>
+          <span class="field-hint">Distancia estimada:</span>
+          <strong id="modalDomicilioDistancia">0.5 km</strong>
+        </div>
+        <div>
+          <span class="field-hint">Aumento domicilio:</span>
+          <strong id="modalDomicilioRecargo" style="color: var(--primary);">$5.000</strong>
+        </div>
+      </div>
+
+      <div class="modal-actions" style="flex-direction: row; gap: 10px; margin-top: 12px;">
+        <button type="button" id="btnConfirmarUbicacionMapa" class="btn-primary-large" style="margin-top: 0;">Confirmar ubicación</button>
+        <button type="button" id="btnCancelarUbicacionMapa" class="btn-secondary" style="width: auto; padding: 0 16px;">Cancelar</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Comprobante -->
   <div class="modal-overlay" id="confirmacionModal" role="dialog" aria-modal="true">
