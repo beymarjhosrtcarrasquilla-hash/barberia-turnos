@@ -2070,8 +2070,35 @@ footer {
   flex-wrap: wrap;
 }
 
-.ganancias-rango[hidden] {
+.ganancias-rango[hidden],
+.ganancias-nav-wrap[hidden] {
   display: none;
+}
+
+.ganancias-nav-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ganancias-nav-wrap .form-input {
+  width: auto;
+  min-width: 145px;
+}
+
+.ganancias-step-btn {
+  min-width: 38px;
+  padding-inline: 10px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.ganancias-periodo-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 .ganancias-chart-card {

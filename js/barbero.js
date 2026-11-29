@@ -68,7 +68,10 @@ const estadoPanel = {
   mostrarTodas: true,
   seleccionados: new Set(),
   tabActiva: 'agenda',
-  periodoGanancias: 'hoy',
+  periodoGanancias: 'dia',
+  gananciasDia: hoyLocalISO(),
+  gananciasSemanaRef: hoyLocalISO(),
+  gananciasMes: hoyLocalISO().slice(0, 7),
   filtroClientes: 'todos',
   ordenClientes: 'ultima',
   busquedaClientes: '',
@@ -1516,25 +1519,219 @@ function configurarEventosBloqueoColapsable() {
   });
 }
 
+function normalizarFechaGananciasISO(iso, fallback = hoyLocalISO()) {
+  const txt = String(iso || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(txt)) return fallback;
+  const [y, m, d] = txt.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (Number.isNaN(dt.getTime()) || dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== m || dt.getUTCDate() !== d) {
+    return fallback;
+  }
+  return txt;
+}
+
+function sumarDiasISO(iso, deltaDias) {
+  const base = normalizarFechaGananciasISO(iso);
+  const [y, m, d] = base.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + (Number(deltaDias) || 0)));
+  return dt.toISOString().slice(0, 10);
+}
+
+function obtenerRangoSemanaISO(iso) {
+  const base = normalizarFechaGananciasISO(iso);
+  const [y, m, d] = base.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const diaSem = dt.getUTCDay() === 0 ? 7 : dt.getUTCDay();
+  const lunes = sumarDiasISO(base, -(diaSem - 1));
+  const domingo = sumarDiasISO(lunes, 6);
+  return { desde: lunes, hasta: domingo };
+}
+
+function normalizarMesYM(ym, fallback = hoyLocalISO().slice(0, 7)) {
+  const txt = String(ym || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(txt)) return fallback;
+  const [, m] = txt.split('-').map(Number);
+  if (m < 1 || m > 12) return fallback;
+  return txt;
+}
+
+function sumarMesesYM(ym, deltaMeses) {
+  const base = normalizarMesYM(ym);
+  const [y, m] = base.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + (Number(deltaMeses) || 0), 1));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function obtenerRangoMesISO(ym) {
+  const base = normalizarMesYM(ym);
+  const [y, m] = base.split('-').map(Number);
+  const ultimoDia = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return {
+    ym: base,
+    anio: y,
+    mes: m,
+    desde: `${base}-01`,
+    hasta: `${base}-${String(ultimoDia).padStart(2, '0')}`
+  };
+}
+
+function formatearCortaISO(iso) {
+  const base = normalizarFechaGananciasISO(iso);
+  return `${base.slice(8, 10)}/${base.slice(5, 7)}`;
+}
+
+function formatearMesAnioES(ym) {
+  const meses = [
+    'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+    'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+  ];
+  const base = normalizarMesYM(ym);
+  const [y, m] = base.split('-').map(Number);
+  return `${meses[m - 1] || base} ${y}`;
+}
+
+function actualizarVisibilidadControlesGanancias() {
+  const p = estadoPanel.periodoGanancias;
+  const diaWrap = document.getElementById('gananciasDiaWrap');
+  const semWrap = document.getElementById('gananciasSemanaWrap');
+  const mesWrap = document.getElementById('gananciasMesWrap');
+  const rangoWrap = document.getElementById('gananciasRangoWrap');
+  if (diaWrap) diaWrap.hidden = p !== 'dia';
+  if (semWrap) semWrap.hidden = p !== 'semana';
+  if (mesWrap) mesWrap.hidden = p !== 'mes';
+  if (rangoWrap) rangoWrap.hidden = p !== 'personalizado';
+}
+
 function configurarEventosGanancias() {
   const botones = document.querySelectorAll('.ganancias-periodos button[data-periodo]');
-  const rangoWrap = document.getElementById('gananciasRangoWrap');
   const btnAplicar = document.getElementById('btnAplicarRangoGanancias');
   const desdeInput = document.getElementById('gananciasDesde');
   const hastaInput = document.getElementById('gananciasHasta');
 
+  const diaInput = document.getElementById('gananciasDiaInput');
+  const btnDiaPrev = document.getElementById('btnGanDiaPrev');
+  const btnDiaNext = document.getElementById('btnGanDiaNext');
+  const btnDiaHoy = document.getElementById('btnGanDiaHoy');
+
+  const semInput = document.getElementById('gananciasSemanaInput');
+  const btnSemPrev = document.getElementById('btnGanSemPrev');
+  const btnSemNext = document.getElementById('btnGanSemNext');
+  const btnSemHoy = document.getElementById('btnGanSemHoy');
+
+  const mesInput = document.getElementById('gananciasMesInput');
+  const btnMesPrev = document.getElementById('btnGanMesPrev');
+  const btnMesNext = document.getElementById('btnGanMesNext');
+  const btnMesHoy = document.getElementById('btnGanMesHoy');
+
   const hoy = hoyLocalISO();
+  estadoPanel.gananciasDia = normalizarFechaGananciasISO(estadoPanel.gananciasDia, hoy);
+  estadoPanel.gananciasSemanaRef = normalizarFechaGananciasISO(estadoPanel.gananciasSemanaRef, hoy);
+  estadoPanel.gananciasMes = normalizarMesYM(estadoPanel.gananciasMes, hoy.slice(0, 7));
+
+  if (diaInput) diaInput.value = estadoPanel.gananciasDia;
+  if (semInput) semInput.value = estadoPanel.gananciasSemanaRef;
+  if (mesInput) mesInput.value = estadoPanel.gananciasMes;
   if (desdeInput && !desdeInput.value) desdeInput.value = hoy;
   if (hastaInput && !hastaInput.value) hastaInput.value = hoy;
 
+  actualizarVisibilidadControlesGanancias();
+
   botones.forEach((btn) => {
     btn.addEventListener('click', () => {
-      estadoPanel.periodoGanancias = btn.dataset.periodo || 'hoy';
+      estadoPanel.periodoGanancias = btn.dataset.periodo || 'dia';
       botones.forEach((b) => b.classList.toggle('active', b === btn));
-      if (rangoWrap) rangoWrap.hidden = estadoPanel.periodoGanancias !== 'personalizado';
+      actualizarVisibilidadControlesGanancias();
       renderizarGanancias();
     });
   });
+
+  if (diaInput) {
+    diaInput.addEventListener('change', () => {
+      estadoPanel.gananciasDia = normalizarFechaGananciasISO(diaInput.value, hoyLocalISO());
+      diaInput.value = estadoPanel.gananciasDia;
+      renderizarGanancias();
+    });
+  }
+  if (btnDiaPrev) {
+    btnDiaPrev.addEventListener('click', () => {
+      estadoPanel.gananciasDia = sumarDiasISO(estadoPanel.gananciasDia, -1);
+      if (diaInput) diaInput.value = estadoPanel.gananciasDia;
+      renderizarGanancias();
+    });
+  }
+  if (btnDiaNext) {
+    btnDiaNext.addEventListener('click', () => {
+      estadoPanel.gananciasDia = sumarDiasISO(estadoPanel.gananciasDia, 1);
+      if (diaInput) diaInput.value = estadoPanel.gananciasDia;
+      renderizarGanancias();
+    });
+  }
+  if (btnDiaHoy) {
+    btnDiaHoy.addEventListener('click', () => {
+      estadoPanel.gananciasDia = hoyLocalISO();
+      if (diaInput) diaInput.value = estadoPanel.gananciasDia;
+      renderizarGanancias();
+    });
+  }
+
+  if (semInput) {
+    semInput.addEventListener('change', () => {
+      estadoPanel.gananciasSemanaRef = normalizarFechaGananciasISO(semInput.value, hoyLocalISO());
+      semInput.value = estadoPanel.gananciasSemanaRef;
+      renderizarGanancias();
+    });
+  }
+  if (btnSemPrev) {
+    btnSemPrev.addEventListener('click', () => {
+      estadoPanel.gananciasSemanaRef = sumarDiasISO(estadoPanel.gananciasSemanaRef, -7);
+      if (semInput) semInput.value = estadoPanel.gananciasSemanaRef;
+      renderizarGanancias();
+    });
+  }
+  if (btnSemNext) {
+    btnSemNext.addEventListener('click', () => {
+      estadoPanel.gananciasSemanaRef = sumarDiasISO(estadoPanel.gananciasSemanaRef, 7);
+      if (semInput) semInput.value = estadoPanel.gananciasSemanaRef;
+      renderizarGanancias();
+    });
+  }
+  if (btnSemHoy) {
+    btnSemHoy.addEventListener('click', () => {
+      estadoPanel.gananciasSemanaRef = hoyLocalISO();
+      if (semInput) semInput.value = estadoPanel.gananciasSemanaRef;
+      renderizarGanancias();
+    });
+  }
+
+  if (mesInput) {
+    mesInput.addEventListener('change', () => {
+      estadoPanel.gananciasMes = normalizarMesYM(mesInput.value, hoyLocalISO().slice(0, 7));
+      mesInput.value = estadoPanel.gananciasMes;
+      renderizarGanancias();
+    });
+  }
+  if (btnMesPrev) {
+    btnMesPrev.addEventListener('click', () => {
+      estadoPanel.gananciasMes = sumarMesesYM(estadoPanel.gananciasMes, -1);
+      if (mesInput) mesInput.value = estadoPanel.gananciasMes;
+      renderizarGanancias();
+    });
+  }
+  if (btnMesNext) {
+    btnMesNext.addEventListener('click', () => {
+      estadoPanel.gananciasMes = sumarMesesYM(estadoPanel.gananciasMes, 1);
+      if (mesInput) mesInput.value = estadoPanel.gananciasMes;
+      renderizarGanancias();
+    });
+  }
+  if (btnMesHoy) {
+    btnMesHoy.addEventListener('click', () => {
+      estadoPanel.gananciasMes = hoyLocalISO().slice(0, 7);
+      if (mesInput) mesInput.value = estadoPanel.gananciasMes;
+      renderizarGanancias();
+    });
+  }
+
   if (btnAplicar) {
     btnAplicar.addEventListener('click', () => renderizarGanancias());
   }
@@ -1545,16 +1742,45 @@ function renderizarGanancias() {
   let desde = hoy;
   let hasta = hoy;
 
-  if (estadoPanel.periodoGanancias === 'semana') {
-    const d = new Date(`${hoy}T12:00:00`);
-    const diaSem = d.getDay() === 0 ? 7 : d.getDay();
-    d.setDate(d.getDate() - (diaSem - 1));
-    desde = hoyLocalISO(d);
+  if (estadoPanel.periodoGanancias === 'dia' || estadoPanel.periodoGanancias === 'hoy') {
+    const dia = normalizarFechaGananciasISO(
+      document.getElementById('gananciasDiaInput')?.value || estadoPanel.gananciasDia,
+      hoy
+    );
+    estadoPanel.gananciasDia = dia;
+    desde = dia;
+    hasta = dia;
+  } else if (estadoPanel.periodoGanancias === 'semana') {
+    const ref = normalizarFechaGananciasISO(
+      document.getElementById('gananciasSemanaInput')?.value || estadoPanel.gananciasSemanaRef,
+      hoy
+    );
+    estadoPanel.gananciasSemanaRef = ref;
+    const rango = obtenerRangoSemanaISO(ref);
+    desde = rango.desde;
+    hasta = rango.hasta;
+    const semLabel = document.getElementById('gananciasSemanaLabel');
+    if (semLabel) {
+      semLabel.textContent = `Lun ${formatearCortaISO(desde)} – Dom ${formatearCortaISO(hasta)}/${hasta.slice(0, 4)}`;
+    }
   } else if (estadoPanel.periodoGanancias === 'mes') {
-    desde = `${hoy.slice(0, 7)}-01`;
+    const ym = normalizarMesYM(
+      document.getElementById('gananciasMesInput')?.value || estadoPanel.gananciasMes,
+      hoy.slice(0, 7)
+    );
+    estadoPanel.gananciasMes = ym;
+    const rango = obtenerRangoMesISO(ym);
+    desde = rango.desde;
+    hasta = rango.hasta;
+    const mesLabel = document.getElementById('gananciasMesLabel');
+    if (mesLabel) {
+      mesLabel.textContent = formatearMesAnioES(ym);
+    }
   } else if (estadoPanel.periodoGanancias === 'personalizado') {
-    desde = document.getElementById('gananciasDesde')?.value || hoy;
-    hasta = document.getElementById('gananciasHasta')?.value || hoy;
+    const dRaw = normalizarFechaGananciasISO(document.getElementById('gananciasDesde')?.value, hoy);
+    const hRaw = normalizarFechaGananciasISO(document.getElementById('gananciasHasta')?.value, hoy);
+    desde = dRaw <= hRaw ? dRaw : hRaw;
+    hasta = dRaw <= hRaw ? hRaw : dRaw;
   }
 
   const enRango = todasReservasCache.filter((r) => r.fecha >= desde && r.fecha <= hasta);
@@ -1577,29 +1803,55 @@ function renderizarGanancias() {
   renderizarGraficoGanancias(atendidos, estadoPanel.periodoGanancias, desde, hasta);
 
   const desgloseEl = document.getElementById('gananciasDesglose');
-  if (!desgloseEl) return;
-  if (atendidos.length === 0) {
-    desgloseEl.innerHTML = '<p style="color: var(--text-muted); font-size: 0.9rem;">No hay turnos atendidos en este período.</p>';
-    return;
+  if (desgloseEl) {
+    if (atendidos.length === 0) {
+      desgloseEl.innerHTML = '<p style="color: var(--text-muted); font-size: 0.9rem;">No hay turnos atendidos en este período.</p>';
+    } else {
+      const porServicio = new Map();
+      atendidos.forEach((r) => {
+        const nombre = r.servicioNombre || r.servicioId || 'Servicio';
+        const item = porServicio.get(nombre) || { nombre, cantidad: 0, total: 0, domicilios: 0 };
+        const recargo = Number(r.domicilioRecargo) || 0;
+        item.cantidad += 1;
+        item.domicilios += recargo;
+        item.total += (Number(r.precio) || 0) + recargo;
+        porServicio.set(nombre, item);
+      });
+
+      desgloseEl.innerHTML = Array.from(porServicio.values())
+        .sort((a, b) => b.total - a.total)
+        .map((item) => `
+          <div class="ganancia-row">
+            <span><strong>${esc(item.nombre)}</strong> · ${item.cantidad} servicio(s)${item.domicilios > 0 ? ` · Dom. ${esc(formatearCOP(item.domicilios))}` : ''}</span>
+            <strong style="color: var(--primary);">${esc(formatearCOP(item.total))}</strong>
+          </div>
+        `).join('');
+    }
   }
 
-  const porServicio = new Map();
-  atendidos.forEach((r) => {
-    const nombre = r.servicioNombre || r.servicioId || 'Servicio';
-    const item = porServicio.get(nombre) || { nombre, cantidad: 0, total: 0 };
-    item.cantidad += 1;
-    item.total += (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0);
-    porServicio.set(nombre, item);
-  });
-
-  desgloseEl.innerHTML = Array.from(porServicio.values())
-    .sort((a, b) => b.total - a.total)
-    .map((item) => `
-      <div class="ganancia-row">
-        <span><strong>${esc(item.nombre)}</strong> · ${item.cantidad} servicio(s)</span>
-        <strong style="color: var(--primary);">${esc(formatearCOP(item.total))}</strong>
-      </div>
-    `).join('');
+  const turnosListaEl = document.getElementById('gananciasTurnosLista');
+  if (turnosListaEl) {
+    if (atendidos.length === 0) {
+      turnosListaEl.innerHTML = '<p style="color: var(--text-muted); font-size: 0.9rem;">Sin turnos contabilizados en este período.</p>';
+    } else {
+      const ordenados = [...atendidos].sort((a, b) => {
+        const ka = `${a.fecha || ''} ${a.hora || ''}`;
+        const kb = `${b.fecha || ''} ${b.hora || ''}`;
+        return kb.localeCompare(ka);
+      });
+      turnosListaEl.innerHTML = ordenados.map((r) => {
+        const montoTurno = (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0);
+        const esDom = (Number(r.domicilioRecargo) || 0) > 0;
+        const fechaCorta = r.fecha ? formatearCortaISO(r.fecha) : '';
+        return `
+          <div class="ganancia-row">
+            <span><strong>${esc(fechaCorta)} ${esc(r.hora || '')}</strong> · ${esc(r.clienteNombre || 'Cliente')} · ${esc(r.servicioNombre || r.servicioId || 'Servicio')}${esDom ? ' (Domicilio)' : ''}</span>
+            <strong style="color: var(--primary);">${esc(formatearCOP(montoTurno))}</strong>
+          </div>
+        `;
+      }).join('');
+    }
+  }
 }
 
 function formatearCortoCOP(valor) {
@@ -1618,7 +1870,7 @@ function formatearCortoCOP(valor) {
 function construirSerieGanancias(atendidos, periodo, desde, hasta) {
   const monto = (r) => (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0);
 
-  if (periodo === 'hoy') {
+  if (periodo === 'dia' || periodo === 'hoy') {
     const franjas = [
       { label: '09h', detalle: '09:00 – 11:00', min: 0, max: 11, total: 0, cantidad: 0 },
       { label: '11h', detalle: '11:00 – 13:00', min: 11, max: 13, total: 0, cantidad: 0 },
@@ -1634,16 +1886,14 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
       bucket.total += monto(r);
       bucket.cantidad += 1;
     });
-    return { subtitulo: 'Hoy · por franja horaria (09:00–20:00)', puntos: franjas };
+    const etiquetaDia = desde === hoyLocalISO() ? 'Hoy' : `${formatearCortaISO(desde)}/${desde.slice(0, 4)}`;
+    return { subtitulo: `${etiquetaDia} · por franja horaria (09:00–20:00)`, puntos: franjas };
   }
 
   if (periodo === 'semana') {
     const diasNombres = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
-    const base = new Date(`${desde}T12:00:00`);
     const puntos = diasNombres.map((nombre, i) => {
-      const d = new Date(base);
-      d.setDate(base.getDate() + i);
-      const iso = hoyLocalISO(d);
+      const iso = sumarDiasISO(desde, i);
       return {
         iso,
         label: nombre,
@@ -1660,14 +1910,14 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
         p.cantidad += 1;
       }
     });
-    return { subtitulo: 'Semana actual · Lunes a Domingo', puntos };
+    return { subtitulo: `Semana ${formatearCortaISO(desde)} – ${formatearCortaISO(hasta)} · Lunes a Domingo`, puntos };
   }
 
   if (periodo === 'mes') {
     const [anioStr, mesStr] = desde.split('-');
     const anio = parseInt(anioStr, 10);
     const mes = parseInt(mesStr, 10);
-    const ultimoDia = new Date(anio, mes, 0).getDate();
+    const ultimoDia = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
     const rangos = [
       [1, 7],
       [8, 14],
@@ -1691,7 +1941,7 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
         bucket.cantidad += 1;
       }
     });
-    return { subtitulo: `Mes ${mesStr}/${anioStr} · por semanas`, puntos };
+    return { subtitulo: `${formatearMesAnioES(`${anioStr}-${mesStr}`)} · por semanas`, puntos };
   }
 
   // Rango personalizado

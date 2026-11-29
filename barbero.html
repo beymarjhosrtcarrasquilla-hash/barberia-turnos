@@ -332,11 +332,35 @@
 
         <div class="ganancias-filtros">
           <div class="ganancias-periodos" role="group" aria-label="Periodo de ganancias">
-            <button type="button" class="nav-btn active" data-periodo="hoy">Hoy</button>
+            <button type="button" class="nav-btn active" data-periodo="dia">Día</button>
             <button type="button" class="nav-btn" data-periodo="semana">Semana</button>
             <button type="button" class="nav-btn" data-periodo="mes">Mes</button>
             <button type="button" class="nav-btn" data-periodo="personalizado">Personalizado</button>
           </div>
+
+          <div id="gananciasDiaWrap" class="ganancias-nav-wrap">
+            <button type="button" id="btnGanDiaPrev" class="nav-btn ganancias-step-btn" aria-label="Día anterior" title="Día anterior">‹</button>
+            <input type="date" id="gananciasDiaInput" class="form-input" aria-label="Seleccionar día">
+            <button type="button" id="btnGanDiaNext" class="nav-btn ganancias-step-btn" aria-label="Día siguiente" title="Día siguiente">›</button>
+            <button type="button" id="btnGanDiaHoy" class="nav-btn">Hoy</button>
+          </div>
+
+          <div id="gananciasSemanaWrap" class="ganancias-nav-wrap" hidden>
+            <button type="button" id="btnGanSemPrev" class="nav-btn ganancias-step-btn" aria-label="Semana anterior" title="Semana anterior">‹</button>
+            <input type="date" id="gananciasSemanaInput" class="form-input" aria-label="Fecha de referencia semanal">
+            <button type="button" id="btnGanSemNext" class="nav-btn ganancias-step-btn" aria-label="Semana siguiente" title="Semana siguiente">›</button>
+            <button type="button" id="btnGanSemHoy" class="nav-btn">Esta semana</button>
+            <span id="gananciasSemanaLabel" class="ganancias-periodo-label"></span>
+          </div>
+
+          <div id="gananciasMesWrap" class="ganancias-nav-wrap" hidden>
+            <button type="button" id="btnGanMesPrev" class="nav-btn ganancias-step-btn" aria-label="Mes anterior" title="Mes anterior">‹</button>
+            <input type="month" id="gananciasMesInput" class="form-input" aria-label="Seleccionar mes">
+            <button type="button" id="btnGanMesNext" class="nav-btn ganancias-step-btn" aria-label="Mes siguiente" title="Mes siguiente">›</button>
+            <button type="button" id="btnGanMesHoy" class="nav-btn">Este mes</button>
+            <span id="gananciasMesLabel" class="ganancias-periodo-label"></span>
+          </div>
+
           <div id="gananciasRangoWrap" class="ganancias-rango" hidden>
             <input type="date" id="gananciasDesde" class="form-input" aria-label="Fecha desde">
             <span>a</span>
@@ -384,6 +408,9 @@
 
         <h3 style="font-size: 1rem; margin: 18px 0 10px;">Desglose por servicio (atendidos)</h3>
         <div id="gananciasDesglose" class="ganancias-desglose"></div>
+
+        <h3 style="font-size: 1rem; margin: 18px 0 10px;">Turnos contabilizados</h3>
+        <div id="gananciasTurnosLista" class="ganancias-desglose"></div>
       </section>
     </div>
 
