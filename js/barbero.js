@@ -1425,6 +1425,8 @@ function renderizarGanancias() {
   if (elDom) elDom.textContent = formatearCOP(totalDomicilios);
   if (elProy) elProy.textContent = formatearCOP(proyeccion);
 
+  renderizarGraficoGanancias(atendidos, estadoPanel.periodoGanancias, desde, hasta);
+
   const desgloseEl = document.getElementById('gananciasDesglose');
   if (!desgloseEl) return;
   if (atendidos.length === 0) {
@@ -1449,6 +1451,281 @@ function renderizarGanancias() {
         <strong style="color: var(--primary);">${esc(formatearCOP(item.total))}</strong>
       </div>
     `).join('');
+}
+
+function formatearCortoCOP(valor) {
+  const num = Number(valor) || 0;
+  if (num <= 0) return '$0';
+  if (num >= 1000000) {
+    const m = num / 1000000;
+    return `$${Number.isInteger(m) ? m : m.toFixed(1)}M`;
+  }
+  if (num >= 1000) {
+    return `$${Math.round(num / 1000)}k`;
+  }
+  return `$${Math.round(num)}`;
+}
+
+function construirSerieGanancias(atendidos, periodo, desde, hasta) {
+  const monto = (r) => (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0);
+
+  if (periodo === 'hoy') {
+    const franjas = [
+      { label: '09h', detalle: '09:00 – 11:00', min: 0, max: 11, total: 0, cantidad: 0 },
+      { label: '11h', detalle: '11:00 – 13:00', min: 11, max: 13, total: 0, cantidad: 0 },
+      { label: '13h', detalle: '13:00 – 15:00', min: 13, max: 15, total: 0, cantidad: 0 },
+      { label: '15h', detalle: '15:00 – 17:00', min: 15, max: 17, total: 0, cantidad: 0 },
+      { label: '17h', detalle: '17:00 – 19:00', min: 17, max: 19, total: 0, cantidad: 0 },
+      { label: '19h', detalle: '19:00 – 21:00', min: 19, max: 25, total: 0, cantidad: 0 }
+    ];
+    atendidos.forEach((r) => {
+      const hh = parseInt(String(r.hora || '09:00').split(':')[0], 10);
+      const hora = Number.isFinite(hh) ? hh : 9;
+      const bucket = franjas.find((f) => hora >= f.min && hora < f.max) || franjas[franjas.length - 1];
+      bucket.total += monto(r);
+      bucket.cantidad += 1;
+    });
+    return { subtitulo: 'Hoy · por franja horaria (09:00–20:00)', puntos: franjas };
+  }
+
+  if (periodo === 'semana') {
+    const diasNombres = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+    const base = new Date(`${desde}T12:00:00`);
+    const puntos = diasNombres.map((nombre, i) => {
+      const d = new Date(base);
+      d.setDate(base.getDate() + i);
+      const iso = hoyLocalISO(d);
+      return {
+        iso,
+        label: nombre,
+        detalle: `${nombre} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`,
+        total: 0,
+        cantidad: 0
+      };
+    });
+    const mapa = new Map(puntos.map((p) => [p.iso, p]));
+    atendidos.forEach((r) => {
+      const p = mapa.get(r.fecha);
+      if (p) {
+        p.total += monto(r);
+        p.cantidad += 1;
+      }
+    });
+    return { subtitulo: 'Semana actual · Lunes a Domingo', puntos };
+  }
+
+  if (periodo === 'mes') {
+    const [anioStr, mesStr] = desde.split('-');
+    const anio = parseInt(anioStr, 10);
+    const mes = parseInt(mesStr, 10);
+    const ultimoDia = new Date(anio, mes, 0).getDate();
+    const rangos = [
+      [1, 7],
+      [8, 14],
+      [15, 21],
+      [22, 28]
+    ];
+    if (ultimoDia > 28) rangos.push([29, ultimoDia]);
+    const puntos = rangos.map(([d1, d2], idx) => ({
+      d1,
+      d2,
+      label: `Sem ${idx + 1}`,
+      detalle: `${String(d1).padStart(2, '0')}/${mesStr} – ${String(d2).padStart(2, '0')}/${mesStr}`,
+      total: 0,
+      cantidad: 0
+    }));
+    atendidos.forEach((r) => {
+      const dia = parseInt(String(r.fecha || '').slice(8, 10), 10);
+      const bucket = puntos.find((b) => dia >= b.d1 && dia <= b.d2);
+      if (bucket) {
+        bucket.total += monto(r);
+        bucket.cantidad += 1;
+      }
+    });
+    return { subtitulo: `Mes ${mesStr}/${anioStr} · por semanas`, puntos };
+  }
+
+  // Rango personalizado
+  const fInicio = desde <= hasta ? desde : hasta;
+  const fFin = desde <= hasta ? hasta : desde;
+  const dIni = new Date(`${fInicio}T12:00:00`);
+  const dFin = new Date(`${fFin}T12:00:00`);
+  const diffDias = Math.max(1, Math.round((dFin - dIni) / 86400000) + 1);
+
+  if (diffDias <= 10) {
+    const puntos = [];
+    for (let i = 0; i < diffDias; i += 1) {
+      const d = new Date(dIni);
+      d.setDate(dIni.getDate() + i);
+      const iso = hoyLocalISO(d);
+      const corta = `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+      puntos.push({ iso, label: corta, detalle: corta, total: 0, cantidad: 0 });
+    }
+    const mapa = new Map(puntos.map((p) => [p.iso, p]));
+    atendidos.forEach((r) => {
+      const p = mapa.get(r.fecha);
+      if (p) {
+        p.total += monto(r);
+        p.cantidad += 1;
+      }
+    });
+    return { subtitulo: `Del ${fInicio} al ${fFin} · por día`, puntos };
+  }
+
+  const numTramos = 7;
+  const paso = Math.ceil(diffDias / numTramos);
+  const puntos = [];
+  for (let start = 0; start < diffDias; start += paso) {
+    const end = Math.min(diffDias - 1, start + paso - 1);
+    const d1 = new Date(dIni);
+    d1.setDate(dIni.getDate() + start);
+    const d2 = new Date(dIni);
+    d2.setDate(dIni.getDate() + end);
+    const iso1 = hoyLocalISO(d1);
+    const iso2 = hoyLocalISO(d2);
+    const c1 = `${iso1.slice(8, 10)}/${iso1.slice(5, 7)}`;
+    const c2 = `${iso2.slice(8, 10)}/${iso2.slice(5, 7)}`;
+    puntos.push({
+      iso1,
+      iso2,
+      label: c1,
+      detalle: c1 === c2 ? c1 : `${c1} – ${c2}`,
+      total: 0,
+      cantidad: 0
+    });
+  }
+  atendidos.forEach((r) => {
+    const bucket = puntos.find((b) => r.fecha >= b.iso1 && r.fecha <= b.iso2);
+    if (bucket) {
+      bucket.total += monto(r);
+      bucket.cantidad += 1;
+    }
+  });
+  return { subtitulo: `Del ${fInicio} al ${fFin} · agrupado`, puntos };
+}
+
+function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
+  const svgHost = document.getElementById('gananciasChartSvgHost');
+  const emptyEl = document.getElementById('gananciasChartEmpty');
+  const tooltipEl = document.getElementById('gananciasChartTooltip');
+  const subtitleEl = document.getElementById('gananciasChartSubtitle');
+  if (!svgHost) return;
+
+  const { subtitulo, puntos } = construirSerieGanancias(atendidos, periodo, desde, hasta);
+  if (subtitleEl) subtitleEl.textContent = subtitulo;
+  if (tooltipEl) tooltipEl.hidden = true;
+
+  const maxVal = puntos.reduce((m, p) => Math.max(m, p.total), 0);
+  const tieneDatos = maxVal > 0;
+  if (emptyEl) emptyEl.hidden = tieneDatos;
+
+  const W = 460;
+  const H = 160;
+  const padL = 44;
+  const padR = 14;
+  const padT = 14;
+  const padB = 26;
+  const chartW = W - padL - padR;
+  const chartH = H - padT - padB;
+  const baseY = padT + chartH;
+  const escalaMax = tieneDatos ? maxVal * 1.15 : 1;
+
+  const n = Math.max(1, puntos.length);
+  const slotW = chartW / n;
+  const barW = Math.min(34, slotW * 0.56);
+
+  const coords = puntos.map((p, i) => {
+    const cx = padL + slotW * i + slotW / 2;
+    const ratio = tieneDatos ? Math.max(0, Math.min(1, p.total / escalaMax)) : 0;
+    const barH = ratio * chartH;
+    const cy = baseY - barH;
+    return { ...p, idx: i, cx, cy, barH, barX: cx - barW / 2, slotX: padL + slotW * i };
+  });
+
+  const yTicks = tieneDatos
+    ? [
+        { y: baseY, label: '$0' },
+        { y: padT + chartH / 2, label: formatearCortoCOP(escalaMax / 2) },
+        { y: padT, label: formatearCortoCOP(escalaMax) }
+      ]
+    : [{ y: baseY, label: '$0' }];
+
+  const gridSvg = yTicks.map((t) => `
+    <line class="ganancias-chart-grid" x1="${padL}" y1="${t.y.toFixed(1)}" x2="${W - padR}" y2="${t.y.toFixed(1)}" />
+    <text class="ganancias-chart-ylabel" x="${padL - 6}" y="${(t.y + 3).toFixed(1)}" text-anchor="end">${esc(t.label)}</text>
+  `).join('');
+
+  const linePoints = coords.map((c) => `${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
+  const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
+  const areaPath = coords.length > 0
+    ? `${linePath} L${coords[coords.length - 1].cx.toFixed(1)},${baseY.toFixed(1)} L${coords[0].cx.toFixed(1)},${baseY.toFixed(1)} Z`
+    : '';
+
+  const colsSvg = coords.map((c) => {
+    const r = c.barH > 4 ? 4 : 0;
+    const barPath = c.barH > 0
+      ? `M${c.barX.toFixed(1)},${baseY.toFixed(1)} L${c.barX.toFixed(1)},${(c.cy + r).toFixed(1)} Q${c.barX.toFixed(1)},${c.cy.toFixed(1)} ${(c.barX + r).toFixed(1)},${c.cy.toFixed(1)} L${(c.barX + barW - r).toFixed(1)},${c.cy.toFixed(1)} Q${(c.barX + barW).toFixed(1)},${c.cy.toFixed(1)} ${(c.barX + barW).toFixed(1)},${(c.cy + r).toFixed(1)} L${(c.barX + barW).toFixed(1)},${baseY.toFixed(1)} Z`
+      : '';
+    return `
+      <g class="ganancias-chart-col" data-idx="${c.idx}">
+        ${barPath ? `<path class="ganancias-chart-bar" d="${barPath}" fill="url(#ganBarGrad)" />` : ''}
+        <circle class="ganancias-chart-dot" cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="${tieneDatos ? 3.5 : 2.5}" opacity="${tieneDatos ? 1 : 0.45}" />
+        <text class="ganancias-chart-xlabel" x="${c.cx.toFixed(1)}" y="${H - 6}">${esc(c.label)}</text>
+        <rect class="ganancias-chart-hit" x="${c.slotX.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${chartH + padB}" />
+      </g>
+    `;
+  }).join('');
+
+  svgHost.innerHTML = `
+    <svg class="ganancias-chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras y línea de tendencia de ganancias">
+      <defs>
+        <linearGradient id="ganBarGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#c5a059" stop-opacity="0.58" />
+          <stop offset="100%" stop-color="#c5a059" stop-opacity="0.12" />
+        </linearGradient>
+        <linearGradient id="ganAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f0cc7a" stop-opacity="0.26" />
+          <stop offset="100%" stop-color="#f0cc7a" stop-opacity="0.0" />
+        </linearGradient>
+      </defs>
+      ${gridSvg}
+      ${tieneDatos && areaPath ? `<path d="${areaPath}" fill="url(#ganAreaGrad)" />` : ''}
+      ${linePoints ? `<path d="${linePath}" fill="none" stroke="#f0cc7a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="${tieneDatos ? 1 : 0.35}" />` : ''}
+      ${colsSvg}
+    </svg>
+  `;
+
+  const svgEl = svgHost.querySelector('.ganancias-chart-svg');
+  if (!svgEl || !tooltipEl) return;
+
+  const seleccionarColumna = (idx) => {
+    const p = coords[idx];
+    if (!p) return;
+    svgEl.querySelectorAll('.ganancias-chart-col').forEach((col) => {
+      col.classList.toggle('is-active', Number(col.dataset.idx) === idx);
+    });
+    const cortesTxt = p.cantidad === 1 ? '1 corte' : `${p.cantidad} cortes`;
+    tooltipEl.innerHTML = `<strong>${esc(p.detalle)}</strong>${esc(cortesTxt)} · ${esc(formatearCOP(p.total))}`;
+    tooltipEl.hidden = false;
+  };
+
+  const limpiarSeleccion = () => {
+    svgEl.querySelectorAll('.ganancias-chart-col.is-active').forEach((col) => col.classList.remove('is-active'));
+    tooltipEl.hidden = true;
+  };
+
+  svgEl.querySelectorAll('.ganancias-chart-col').forEach((col) => {
+    const idx = Number(col.dataset.idx);
+    col.addEventListener('pointerenter', (e) => {
+      if (e.pointerType !== 'touch') seleccionarColumna(idx);
+    });
+    col.addEventListener('click', (e) => {
+      e.stopPropagation();
+      seleccionarColumna(idx);
+    });
+  });
+
+  svgEl.addEventListener('mouseleave', () => limpiarSeleccion());
 }
 
 function configurarEventosServicios() {

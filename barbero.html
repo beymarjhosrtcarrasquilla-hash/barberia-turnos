@@ -300,6 +300,24 @@
           </div>
         </div>
 
+        <div class="ganancias-chart-card" id="gananciasChartCard">
+          <div class="ganancias-chart-header">
+            <div>
+              <h3 class="ganancias-chart-title">Tendencia de ganancias</h3>
+              <span class="ganancias-chart-subtitle" id="gananciasChartSubtitle">Hoy · por franja horaria</span>
+            </div>
+            <div class="ganancias-chart-legend" aria-hidden="true">
+              <span class="legend-item"><i class="legend-bar"></i>Recaudado</span>
+              <span class="legend-item"><i class="legend-line"></i>Tendencia</span>
+            </div>
+          </div>
+          <div class="ganancias-chart-body" id="gananciasChartWrap">
+            <div id="gananciasChartTooltip" class="ganancias-chart-tooltip" hidden></div>
+            <div id="gananciasChartSvgHost" class="ganancias-chart-svg-host"></div>
+            <div id="gananciasChartEmpty" class="ganancias-chart-empty" hidden>Sin ganancias registradas en este período</div>
+          </div>
+        </div>
+
         <h3 style="font-size: 1rem; margin: 18px 0 10px;">Desglose por servicio (atendidos)</h3>
         <div id="gananciasDesglose" class="ganancias-desglose"></div>
       </section>
