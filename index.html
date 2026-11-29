@@ -48,7 +48,7 @@
       <div class="hero-meta">
         <span>Ubicación: <strong data-negocio="direccion">Calle 63, Las Ceibas / Sector La Nueva Base, Cali</strong></span>
         <a data-negocio-maps href="https://maps.app.goo.gl/bCyamJJ8cXh65JNDA" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem;">📍 Ver en Google Maps</a>
-        <span>Horario: <strong>Lun a Sáb 09:00 — 19:30</strong></span>
+        <span>Horario: <strong>Lun a Sáb 09:00 — 20:00 (flexible)</strong></span>
         <a id="btnWhatsAppHero" data-negocio-wa href="https://wa.me/573000000000" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #25d366; border-color: rgba(37, 211, 102, 0.35);">💬 WhatsApp (<span data-negocio="telefonoVisible">+57 300 000 0000</span>)</a>
         <a id="btnInstagramHero" data-negocio-ig href="https://www.instagram.com/frankbarber/" target="_blank" rel="noopener noreferrer" class="nav-btn" style="padding: 4px 10px; font-size: 0.8rem; color: #f472b6; border-color: rgba(244, 114, 182, 0.35);">📸 Instagram (<span data-negocio="instagram">@frankbarber</span>)</a>
       </div>
@@ -91,7 +91,7 @@
         <div>
           <div class="section-header" style="margin-top: 0;">
             <h2 class="section-title">2. Fecha y horario</h2>
-            <p class="section-desc">Horarios disponibles en tiempo real.</p>
+            <p class="section-desc">Atención flexible de <strong>09:00 a 20:00</strong>. Elige un bloque o escribe tu hora exacta.</p>
           </div>
 
           <div class="form-group">
@@ -99,8 +99,17 @@
             <input type="date" id="fechaInput" class="form-input" required>
           </div>
 
+          <div id="disponibilidadResumen" class="disponibilidad-box" aria-live="polite">
+            <div class="disponibilidad-rango">
+              <span>🕒 Rango disponible: <strong>09:00 a 20:00</strong> (horario flexible)</span>
+            </div>
+            <div id="disponibilidadOcupados" class="disponibilidad-ocupados">
+              Consultando disponibilidad del barbero...
+            </div>
+          </div>
+
           <div class="form-group">
-            <label class="form-label">Horarios</label>
+            <label class="form-label">Bloques de referencia (09:00 – 20:00)</label>
             <div id="slotsContainer" class="slots-container">
               <!-- Renderizado dinámicamente -->
             </div>
@@ -110,7 +119,7 @@
             <div class="slot-hint">
               <span class="slot-indicator"><span class="dot available"></span> Libre</span>
               <span class="slot-indicator"><span class="dot selected"></span> Elegido</span>
-              <span class="slot-indicator"><span class="dot busy"></span> Ocupado</span>
+              <span class="slot-indicator"><span class="dot busy"></span> Ocupado / Bloqueado</span>
             </div>
 
             <div class="flexible-time-row">

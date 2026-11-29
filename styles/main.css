@@ -788,8 +788,8 @@ footer {
 .turnos-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-bottom: 18px;
+  gap: 7px;
+  margin-bottom: 14px;
 }
 
 .turno-card {
@@ -797,11 +797,11 @@ footer {
   border: 1px solid var(--border-color);
   border-left: 3px solid var(--primary);
   border-radius: var(--radius-md);
-  padding: 16px;
+  padding: 9px 12px;
   display: grid;
-  grid-template-columns: 118px 1.4fr 1.2fr auto;
+  grid-template-columns: 108px 1.35fr 1.1fr auto;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   transition: var(--transition);
 }
 
@@ -822,85 +822,100 @@ footer {
 @media (max-width: 820px) {
   .turno-card {
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 6px;
+    padding: 9px 12px;
   }
 }
 
 .turno-time {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   min-width: 0;
   white-space: nowrap;
 }
 
 .turno-hora {
-  font-size: 1.05rem;
+  font-size: 0.95rem;
   font-weight: 700;
+  line-height: 1.15;
   color: #fff;
 }
 
 .turno-duracion {
-  font-size: 0.76rem;
+  font-size: 0.72rem;
+  line-height: 1.2;
   color: var(--text-muted);
+}
+
+.turno-fecha-tag {
+  font-size: 0.7rem;
+  line-height: 1.2;
+  color: var(--primary);
+  font-weight: 600;
 }
 
 .turno-client {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   min-width: 0;
 }
 
 .turno-client-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .turno-client-name {
-  font-size: 0.98rem;
+  font-size: 0.9rem;
   font-weight: 600;
+  line-height: 1.2;
   color: #fff;
 }
 
 .turno-client-contact {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 0.82rem;
+  gap: 8px;
+  font-size: 0.76rem;
+  line-height: 1.2;
   color: var(--text-muted);
   flex-wrap: wrap;
 }
 
 .turno-nota {
-  font-size: 0.8rem;
+  font-size: 0.74rem;
+  line-height: 1.25;
   color: var(--text-dim);
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .turno-service {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 1px;
 }
 
 .turno-service-name {
-  font-size: 0.9rem;
+  font-size: 0.84rem;
   font-weight: 600;
+  line-height: 1.2;
   color: var(--text-main);
 }
 
 .turno-service-meta {
-  font-size: 0.8rem;
+  font-size: 0.76rem;
+  line-height: 1.2;
   color: var(--primary);
   font-weight: 600;
 }
 
 .turno-actions {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -908,7 +923,7 @@ footer {
 @media (max-width: 820px) {
   .turno-actions {
     justify-content: flex-start;
-    padding-top: 6px;
+    padding-top: 5px;
     border-top: 1px solid var(--border-color);
   }
 }
@@ -966,10 +981,11 @@ footer {
 
 /* Botones de acción directa en tarjetas del panel barbero */
 .action-btn {
-  padding: 10px 14px;
-  font-size: 0.88rem;
+  padding: 5px 10px;
+  font-size: 0.78rem;
   font-weight: 600;
-  min-height: 40px;
+  min-height: 30px;
+  line-height: 1.2;
 }
 
 .action-atendido {
@@ -1363,7 +1379,7 @@ footer {
 .solicitudes-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .solicitud-card {
@@ -1371,8 +1387,8 @@ footer {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 8px 12px;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border-color);
   border-left: 3px solid #f59e0b;
@@ -1382,7 +1398,7 @@ footer {
 .solicitud-info {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
   flex: 1 1 220px;
 }
@@ -1390,25 +1406,28 @@ footer {
 .solicitud-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
 .solicitud-cliente {
   font-weight: 600;
-  font-size: 0.96rem;
+  font-size: 0.88rem;
+  line-height: 1.2;
   color: #fff;
 }
 
 .solicitud-meta {
-  font-size: 0.82rem;
+  font-size: 0.76rem;
+  line-height: 1.2;
   color: var(--text-muted);
 }
 
 .solicitud-nota {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
+  line-height: 1.25;
   color: var(--text-muted);
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   font-style: italic;
 }
 
@@ -1416,7 +1435,7 @@ footer {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
 }
 
 .btn-solicitud-confirmar {
@@ -1491,25 +1510,25 @@ footer {
 .solicitud-edit-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 8px;
-  padding-top: 8px;
+  gap: 6px;
+  margin-top: 5px;
+  padding-top: 5px;
   border-top: 1px dashed rgba(255, 255, 255, 0.1);
 }
 
 .solicitud-edit-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
+  gap: 5px;
+  font-size: 0.74rem;
   color: var(--text-muted);
 }
 
 .solicitud-edit-input {
   width: auto;
-  min-width: 105px;
-  padding: 5px 8px;
-  font-size: 0.84rem;
+  min-width: 96px;
+  padding: 3px 6px;
+  font-size: 0.78rem;
 }
 
 .solicitud-duracion-input {
@@ -1551,4 +1570,71 @@ footer {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Disponibilidad visible y horario flexible en Portal Cliente */
+.disponibilidad-box {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  font-size: 0.82rem;
+}
+
+.disponibilidad-rango {
+  color: #fff;
+  margin-bottom: 6px;
+}
+
+.disponibilidad-ocupados {
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.disp-estado-libre {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.disp-estado-cerrado {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.disp-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.disponibilidad-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ocupado-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-full);
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+
+.ocupado-chip.is-bloqueado {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.disp-tip {
+  font-size: 0.75rem;
+  color: var(--text-dim);
 }

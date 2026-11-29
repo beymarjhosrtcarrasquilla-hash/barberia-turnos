@@ -29,6 +29,7 @@ import {
 const LIMITE_RECIENTES = 4;
 const estadoPanel = {
   fechaActual: formatearFechaISO(new Date()),
+  alcance: 'dia', // 'dia' | 'todos'
   filtroEstado: 'todos', // 'todos', 'activos', 'completados', 'cancelados'
   mostrarTodas: true,
   seleccionados: new Set()
@@ -64,6 +65,7 @@ const turnosList = document.getElementById('turnosList');
 const turnosToggleWrap = document.getElementById('turnosToggleWrap');
 const btnToggleTurnos = document.getElementById('btnToggleTurnos');
 const turnosVacioMsg = document.getElementById('turnosVacioMsg');
+const filtroAlcanceSelect = document.getElementById('filtroAlcanceSelect');
 const filtroEstadoSelect = document.getElementById('filtroEstadoSelect');
 const filtroPills = document.querySelectorAll('.filtro-pill');
 const turnosBulkBar = document.getElementById('turnosBulkBar');
@@ -296,6 +298,14 @@ function configurarEventosAuth() {
   });
 }
 
+function aplicarAlcanceTurnos(nuevoAlcance) {
+  estadoPanel.alcance = nuevoAlcance === 'todos' ? 'todos' : 'dia';
+  estadoPanel.seleccionados.clear();
+  if (filtroAlcanceSelect) filtroAlcanceSelect.value = estadoPanel.alcance;
+  actualizarTextoFechaTitulo();
+  cargarTurnos();
+}
+
 function aplicarFiltroEstado(nuevoFiltro) {
   estadoPanel.filtroEstado = nuevoFiltro || 'todos';
   estadoPanel.seleccionados.clear();
@@ -369,11 +379,14 @@ async function ejecutarCambioEstadoLote(nuevoEstado) {
  * Configuración de controles de la agenda
  */
 function configurarEventosAgenda() {
+  if (filtroAlcanceSelect) filtroAlcanceSelect.value = estadoPanel.alcance;
   fechaFiltroInput.value = estadoPanel.fechaActual;
   actualizarTextoFechaTitulo();
 
   fechaFiltroInput.addEventListener('change', (e) => {
     estadoPanel.fechaActual = e.target.value;
+    estadoPanel.alcance = 'dia';
+    if (filtroAlcanceSelect) filtroAlcanceSelect.value = 'dia';
     estadoPanel.seleccionados.clear();
     actualizarTextoFechaTitulo();
     cargarTurnos();
@@ -389,11 +402,19 @@ function configurarEventosAgenda() {
 
   btnHoy.addEventListener('click', () => {
     estadoPanel.fechaActual = formatearFechaISO(new Date());
+    estadoPanel.alcance = 'dia';
+    if (filtroAlcanceSelect) filtroAlcanceSelect.value = 'dia';
     estadoPanel.seleccionados.clear();
     fechaFiltroInput.value = estadoPanel.fechaActual;
     actualizarTextoFechaTitulo();
     cargarTurnos();
   });
+
+  if (filtroAlcanceSelect) {
+    filtroAlcanceSelect.addEventListener('change', (e) => {
+      aplicarAlcanceTurnos(e.target.value);
+    });
+  }
 
   filtroEstadoSelect.addEventListener('change', (e) => {
     aplicarFiltroEstado(e.target.value);
@@ -501,6 +522,8 @@ function cambiarDia(offset) {
   const d = new Date(estadoPanel.fechaActual + 'T00:00:00');
   d.setDate(d.getDate() + offset);
   estadoPanel.fechaActual = formatearFechaISO(d);
+  estadoPanel.alcance = 'dia';
+  if (filtroAlcanceSelect) filtroAlcanceSelect.value = 'dia';
   estadoPanel.seleccionados.clear();
   fechaFiltroInput.value = estadoPanel.fechaActual;
   actualizarTextoFechaTitulo();
@@ -512,9 +535,13 @@ function actualizarTextoFechaTitulo() {
   const hoyISO = formatearFechaISO(new Date());
   const esHoy = estadoPanel.fechaActual === hoyISO;
 
-  fechaTitulo.textContent = esHoy
-    ? `Agenda de Hoy (${dia}/${mes}/${anio})`
-    : `Agenda del ${dia}/${mes}/${anio}`;
+  if (estadoPanel.alcance === 'todos') {
+    fechaTitulo.textContent = 'Todos los turnos registrados';
+  } else {
+    fechaTitulo.textContent = esHoy
+      ? `Agenda de Hoy (${dia}/${mes}/${anio})`
+      : `Agenda del ${dia}/${mes}/${anio}`;
+  }
 
   if (btnHoy) {
     btnHoy.textContent = esHoy ? 'Hoy ✓' : 'Ir a Hoy';
@@ -542,6 +569,9 @@ async function cargarTurnos() {
   const esPendiente = (r) => String(r.estado || '').trim().toLowerCase() === 'pendiente';
   const todasDelDia = todas.filter(r => r.fecha === estadoPanel.fechaActual);
   const reservasDia = todasDelDia.filter(r => !esPendiente(r));
+  const reservasBase = estadoPanel.alcance === 'todos'
+    ? todas.filter(r => !esPendiente(r))
+    : reservasDia;
   const solicitudesPendientes = todas
     .filter(esPendiente)
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
@@ -553,17 +583,28 @@ async function cargarTurnos() {
   actualizarMetricas(reservasDia);
 
   // Aplicar filtro de estado
-  let filtradas = reservasDia;
+  let filtradas = reservasBase;
   if (estadoPanel.filtroEstado === 'activos') {
-    filtradas = reservasDia.filter(r => r.estado !== 'completado' && r.estado !== 'cancelado');
+    filtradas = reservasBase.filter(r => r.estado !== 'completado' && r.estado !== 'cancelado');
   } else if (estadoPanel.filtroEstado === 'completados') {
-    filtradas = reservasDia.filter(r => r.estado === 'completado');
+    filtradas = reservasBase.filter(r => r.estado === 'completado');
   } else if (estadoPanel.filtroEstado === 'cancelados') {
-    filtradas = reservasDia.filter(r => r.estado === 'cancelado');
+    filtradas = reservasBase.filter(r => r.estado === 'cancelado');
   }
 
-  // Ordenar cronológicamente
-  filtradas.sort((a, b) => a.hora.localeCompare(b.hora));
+  // Ordenar cronológicamente (por fecha y hora cuando se muestran todos)
+  filtradas.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+
+  if (estadoPanel.alcance === 'todos') {
+    fechaTitulo.textContent = `Todos los turnos (${filtradas.length})`;
+  }
+
+  const vacioTitulo = turnosVacioMsg?.querySelector('h3');
+  if (vacioTitulo) {
+    vacioTitulo.textContent = estadoPanel.alcance === 'todos'
+      ? 'Sin turnos registrados'
+      : 'Sin turnos para esta fecha';
+  }
 
   renderizarListaTurnos(filtradas);
 }
@@ -852,6 +893,7 @@ function renderizarListaTurnos(turnos) {
         <input type="checkbox" class="turno-select-check" data-select-id="${idSeguro}" aria-label="Seleccionar turno de ${esc(t.cliente)}" ${estaSeleccionado ? 'checked' : ''}>
         <div class="turno-time">
           <span class="turno-hora">${esc(t.hora)}</span>
+          ${estadoPanel.alcance === 'todos' ? `<span class="turno-fecha-tag">${esc(formatearEtiquetaFechaSolicitud(t.fecha))}</span>` : ''}
           <span class="turno-duracion">${esc(Number(t.duracionMinutos) || 30)} min</span>
         </div>
       </div>

@@ -27,7 +27,9 @@ const serviciosContainer = document.getElementById('serviciosGrid');
 const fechaInput = document.getElementById('fechaInput');
 const slotsContainer = document.getElementById('slotsContainer');
 const slotsVacioMsg = document.getElementById('slotsVacio');
+const disponibilidadOcupados = document.getElementById('disponibilidadOcupados');
 const horaFlexibleInput = document.getElementById('horaFlexibleInput');
+let disponibilidadFechaActual = { diaCerrado: false, horasOcupadas: [], horasBloqueadas: [] };
 const duracionSelect = document.getElementById('duracionSelect');
 const bookingForm = document.getElementById('bookingForm');
 const btnSubmit = document.getElementById('btnSubmit');
@@ -259,6 +261,10 @@ async function renderizarSlotsHorarios() {
   }
 
   if (diaCerrado) {
+    disponibilidadFechaActual = { diaCerrado: true, horasOcupadas, horasBloqueadas };
+    if (disponibilidadOcupados) {
+      disponibilidadOcupados.innerHTML = '<span class="disp-estado-cerrado">⛔ Día cerrado: el barbero no atiende en esta fecha.</span>';
+    }
     slotsVacioMsg.textContent = 'La barbería no atiende en esta fecha (día cerrado).';
     slotsVacioMsg.style.display = 'block';
     estadoReserva.horaSeleccionada = null;
@@ -266,6 +272,9 @@ async function renderizarSlotsHorarios() {
     actualizarResumen();
     return;
   }
+
+  disponibilidadFechaActual = { diaCerrado: false, horasOcupadas, horasBloqueadas };
+  renderizarResumenDisponibilidad(horasOcupadas, horasBloqueadas);
 
   const todosLosSlots = generarSlotsDisponibles();
 
@@ -277,7 +286,6 @@ async function renderizarSlotsHorarios() {
   let primerDisponible = null;
 
   todosLosSlots.forEach(hora => {
-    if (horasBloqueadas.includes(hora)) return;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'slot-btn';
@@ -286,12 +294,18 @@ async function renderizarSlotsHorarios() {
     const [hh, mm] = hora.split(':').map(Number);
     const slotMinutos = hh * 60 + mm;
 
+    const esBloqueado = horasBloqueadas.includes(hora);
     const esOcupado = horasOcupadas.includes(hora);
     const esPasado = (fecha === hoyISO && slotMinutos <= horaActualMinutos);
 
-    if (esOcupado || esPasado) {
+    if (esBloqueado || esOcupado || esPasado) {
       btn.disabled = true;
-      btn.title = esOcupado ? 'Horario reservado' : 'Horario ya transcurrido';
+      if (esBloqueado) {
+        btn.classList.add('bloqueado');
+        btn.title = 'Horario bloqueado por el barbero';
+      } else {
+        btn.title = esOcupado ? 'Horario ocupado' : 'Horario ya transcurrido';
+      }
     } else {
       if (!primerDisponible && !estadoReserva.horaSeleccionada) {
         primerDisponible = hora;
@@ -327,6 +341,29 @@ async function renderizarSlotsHorarios() {
   }
 
   actualizarResumen();
+}
+
+function renderizarResumenDisponibilidad(horasOcupadas = [], horasBloqueadas = []) {
+  if (!disponibilidadOcupados) return;
+  const mapa = new Map();
+  horasOcupadas.forEach(h => mapa.set(h, 'ocupado'));
+  horasBloqueadas.forEach(h => mapa.set(h, 'bloqueado'));
+
+  const items = Array.from(mapa.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  if (items.length === 0) {
+    disponibilidadOcupados.innerHTML = '<span class="disp-estado-libre">✅ Todo el rango (09:00 – 20:00) está libre por ahora. Puedes pedir cualquier hora.</span>';
+    return;
+  }
+
+  const chips = items.map(([hora, tipo]) => (
+    `<span class="ocupado-chip ${tipo === 'bloqueado' ? 'is-bloqueado' : ''}">${escaparHTML(hora)} (${tipo})</span>`
+  )).join('');
+
+  disponibilidadOcupados.innerHTML = `
+    <div class="disp-label">⛔ Momentos ocupados / no disponibles este día:</div>
+    <div class="disponibilidad-chips">${chips}</div>
+    <div class="disp-tip">Elige cualquier otro horario libre entre 09:00 y 20:00.</div>
+  `;
 }
 
 /**
@@ -370,8 +407,20 @@ function configurarEventosFormulario() {
         actualizarResumen();
         return;
       }
+      if (disponibilidadFechaActual.diaCerrado) {
+        mostrarToast('La barbería no atiende en esta fecha (día cerrado).', 'error');
+        estadoReserva.horaSeleccionada = null;
+        actualizarResumen();
+        return;
+      }
       if (!esHoraEnHorarioAtencion(hora)) {
         mostrarToast('Elige una hora entre 09:00 y 20:00.', 'error');
+        estadoReserva.horaSeleccionada = null;
+        actualizarResumen();
+        return;
+      }
+      if (disponibilidadFechaActual.horasOcupadas.includes(hora) || disponibilidadFechaActual.horasBloqueadas.includes(hora)) {
+        mostrarToast('Esa hora ya está ocupada o bloqueada. Elige otro momento libre.', 'error');
         estadoReserva.horaSeleccionada = null;
         actualizarResumen();
         return;

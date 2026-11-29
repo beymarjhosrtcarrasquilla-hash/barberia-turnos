@@ -124,8 +124,13 @@
       </div>
 
       <div class="agenda-filter-group">
-        <select id="filtroEstadoSelect" class="form-select agenda-filter-select" aria-label="Filtrar turnos por estado">
+        <select id="filtroAlcanceSelect" class="form-select agenda-filter-select" aria-label="Visibilidad de turnos">
+          <option value="dia" selected>Turnos del día</option>
           <option value="todos">Todos los turnos</option>
+        </select>
+
+        <select id="filtroEstadoSelect" class="form-select agenda-filter-select" aria-label="Filtrar turnos por estado">
+          <option value="todos">Todos los estados</option>
           <option value="activos">No completados / Pendientes</option>
           <option value="completados">Completados</option>
           <option value="cancelados">Cancelados</option>
