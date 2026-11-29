@@ -51,6 +51,14 @@
         <button type="button" id="btnLogout" class="nav-btn nav-btn-logout" style="display: none;">
           Salir
         </button>
+        <button type="button" id="btnHeaderClientes" class="nav-btn nav-btn-icon nav-btn-round-clientes" style="display: none;" title="Clientes y fidelidad" aria-label="Abrir Clientes y fidelidad" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+        </button>
       </nav>
     </div>
   </header>
@@ -231,7 +239,6 @@
           <h3 class="solicitudes-title">Solicitudes de Turno</h3>
           <span id="solicitudesBadge" class="solicitudes-badge">0</span>
         </div>
-        <p class="solicitudes-subtitle">Todas las solicitudes pendientes (cualquier fecha). Ajusta hora si lo necesitas y confirma o consulta por WhatsApp.</p>
       </div>
       <div id="solicitudConfirmadaBanner" class="solicitud-confirmada-banner" style="display: none;"></div>
       <div id="solicitudesList" class="solicitudes-list"></div>
@@ -271,7 +278,6 @@
       <section class="booking-panel" style="margin-top: 8px;">
         <div class="section-header" style="margin-top: 0;">
           <h2 class="section-title">Clientes y Fidelidad</h2>
-          <p class="section-desc">Registro consolidado desde tus citas. La fidelidad es <strong>manual y selectiva</strong>: usa la frecuencia como guía y decide a quién marcar como cliente fiel.</p>
         </div>
 
         <div class="metrics-bar" style="margin-top: 14px;">
@@ -327,7 +333,6 @@
       <section class="booking-panel" style="margin-top: 8px;">
         <div class="section-header" style="margin-top: 0;">
           <h2 class="section-title">Resumen de Ganancias</h2>
-          <p class="section-desc">Ingresos reales basados en turnos atendidos (completados) y proyección de confirmados.</p>
         </div>
 
         <div class="ganancias-filtros">
@@ -420,7 +425,6 @@
         <div class="section-header" style="margin-top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
           <div>
             <h2 class="section-title">Servicios y Precios</h2>
-            <p class="section-desc">Crea, edita o activa/desactiva servicios. Los cambios se reflejan de inmediato para tus clientes.</p>
           </div>
           <button type="button" id="btnCrearServicio" class="nav-btn primary" style="padding: 10px 18px; font-weight: 600; white-space: nowrap;">
             + Crear servicio
@@ -439,7 +443,6 @@
         <section class="booking-panel cuenta-card">
           <div class="section-header" style="margin-top: 0;">
             <h2 class="section-title">Mi Cuenta y Acceso Rápido</h2>
-            <p class="section-desc">Controla tu disponibilidad en vivo, comparte tu enlace de reservas o muestra el QR en el local.</p>
           </div>
 
           <div class="cuenta-estado-row">
@@ -484,7 +487,6 @@
         <section class="booking-panel cuenta-card">
           <div class="section-header" style="margin-top: 0;">
             <h2 class="section-title">Horario por Día de la Semana</h2>
-            <p class="section-desc">Define qué días atiendes y a qué hora cierras (ej. cerrar a las 7:00 PM algunos días). Se sincroniza automáticamente con el portal de clientes.</p>
           </div>
 
           <form id="formHorarioSemanal">
@@ -506,7 +508,6 @@
         <section class="booking-panel cuenta-card">
           <div class="section-header" style="margin-top: 0;">
             <h2 class="section-title">Datos y Seguridad</h2>
-            <p class="section-desc">Actualiza tu nombre, correo de acceso, contraseña o tu pista personal para recordarla.</p>
           </div>
 
           <form id="formCuentaBarbero">
@@ -548,10 +549,7 @@
           <hr style="border: 0; border-top: 1px solid var(--border); margin: 22px 0;">
 
           <div>
-            <h3 style="font-size: 1rem; margin-bottom: 6px;">Enrutamiento de WhatsApp (Clientes)</h3>
-            <p class="section-desc" style="margin-bottom: 12px;">
-              Elige a qué número se envían las solicitudes y confirmaciones de WhatsApp desde el portal de clientes.
-            </p>
+            <h3 style="font-size: 1rem; margin-bottom: 10px;">Enrutamiento de WhatsApp (Clientes)</h3>
             <p id="waActivoEstado" class="field-hint" style="margin-bottom: 12px; font-weight: 600;">
               Activo: Pruebas QA (+57 321 6261452)
             </p>
