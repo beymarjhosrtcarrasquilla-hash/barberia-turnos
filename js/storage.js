@@ -29,7 +29,7 @@ export const NEGOCIO_CONFIG = Object.freeze({
   ciudad: 'Cali, Colombia',
   ubicacion: 'Sector La Nueva Base / Villa, Cali',
   direccion: 'Calle 63, Las Ceibas / Sector La Nueva Base, Cali',
-  coordenadasBase: { lat: 3.4495, lng: -76.5070 },
+  coordenadasBase: { lat: 3.454597, lng: -76.4882507 },
   mapsUrl: 'https://maps.app.goo.gl/bCyamJJ8cXh65JNDA',
   urlPublica: 'https://fran-barbe.pages.dev',
   // Por defecto activo el número de pruebas (Beymar) hasta activar producción (Frank: +57 316 1778220)
@@ -86,6 +86,49 @@ export function obtenerServiciosCatalogo({ incluirInactivos = false } = {}) {
 
 export function buscarServicioPorId(id) {
   return serviciosCatalogo.find((s) => s.id === id) || SERVICIOS_HISTORICOS[id] || null;
+}
+
+function humanizarServicioSlug(slug) {
+  const txt = String(slug || '').trim();
+  if (!txt) return '';
+  return txt
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+    .join(' ');
+}
+
+function normalizarConsultaReserva(data = {}) {
+  const servicioId = data.servicio_id || data.servicioId || '';
+  const s = buscarServicioPorId(servicioId) || {};
+  const modalidad = data.modalidad === 'domicilio' ? 'domicilio' : 'barberia';
+  const domicilioDistanciaKm = Number(data.domicilio_distancia_km ?? data.domicilioDistanciaKm) || 0;
+  const domicilioRecargo = modalidad === 'domicilio'
+    ? (Number(data.domicilio_recargo ?? data.domicilioRecargo) || calcularRecargoDomicilio(domicilioDistanciaKm))
+    : 0;
+  const basePrecio = Number(s.precio) || 0;
+  const precioGuardado = Number(data.total ?? data.precio) || 0;
+  const precio = precioGuardado > 0 ? precioGuardado : (basePrecio + domicilioRecargo);
+  const servicioNombre = s.nombre
+    || data.servicio_nombre
+    || data.servicioNombre
+    || humanizarServicioSlug(servicioId)
+    || 'Servicio';
+
+  return {
+    id: data.id,
+    codigo: data.codigo,
+    servicioId,
+    servicioNombre,
+    precio,
+    fecha: data.fecha,
+    hora: normalizarHora(data.hora),
+    estado: data.estado,
+    modalidad,
+    domicilioDireccion: data.domicilio_direccion || data.domicilioDireccion || '',
+    domicilioDistanciaKm,
+    domicilioRecargo
+  };
 }
 
 export function calcularDistanciaKm(lat1, lng1, lat2, lng2) {
@@ -895,16 +938,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo consultar la reserva.'));
       const data = await r.json();
       if (!data) return null;
-      const s = SERVICIOS.find((x) => x.id === data.servicio_id) || {};
-      return {
-        codigo: data.codigo,
-        servicioId: data.servicio_id,
-        servicioNombre: s.nombre || data.servicio_id,
-        precio: Number(s.precio) || 0,
-        fecha: data.fecha,
-        hora: normalizarHora(data.hora),
-        estado: data.estado
-      };
+      return normalizarConsultaReserva(data);
     },
 
     async consultarCitasTelefono(telefono) {
@@ -916,25 +950,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       if (!r.ok) throw new Error(await parseError(r, 'No se pudieron consultar las citas.'));
       const rows = await r.json();
       if (!Array.isArray(rows)) return [];
-      return rows.map((data) => {
-        const s = obtenerServiciosCatalogo({ incluirInactivos: true }).find((x) => x.id === data.servicio_id) || {};
-        const recargo = Number(data.domicilio_recargo) || 0;
-        const basePrecio = Number(s.precio) || 0;
-        return {
-          id: data.id,
-          codigo: data.codigo,
-          servicioId: data.servicio_id,
-          servicioNombre: s.nombre || data.servicio_id,
-          precio: basePrecio + recargo,
-          fecha: data.fecha,
-          hora: normalizarHora(data.hora),
-          estado: data.estado,
-          modalidad: data.modalidad === 'domicilio' ? 'domicilio' : 'barberia',
-          domicilioDireccion: data.domicilio_direccion || '',
-          domicilioDistanciaKm: Number(data.domicilio_distancia_km) || 0,
-          domicilioRecargo: recargo
-        };
-      });
+      return rows.map((data) => normalizarConsultaReserva(data));
     },
 
     async obtenerWhatsappActivo() {
@@ -1383,7 +1399,8 @@ export async function consultarCitasPorTelefonoAsync(telefono) {
         return d === telDigits || `57${d}` === telDigits || d === `57${telDigits}`;
       })
       .sort((a, b) => `${b.fecha} ${b.hora}`.localeCompare(`${a.fecha} ${a.hora}`))
-      .slice(0, 10);
+      .slice(0, 10)
+      .map((r) => normalizarConsultaReserva(r));
   }
   return adaptador.consultarCitasTelefono(tel);
 }

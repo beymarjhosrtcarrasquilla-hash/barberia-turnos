@@ -186,17 +186,23 @@ function configurarCompartirWhatsApp() {
 function configurarConsultaCita() {
   if (!consultaForm) return;
 
+  const describirModalidad = (reserva) => {
+    if (reserva.modalidad === 'domicilio') {
+      const dir = reserva.domicilioDireccion || 'Dirección por confirmar';
+      const rec = formatearCOP(reserva.domicilioRecargo || 0);
+      return `A domicilio — ${dir} (Recargo: ${rec})`;
+    }
+    return `En barbería (${NEGOCIO_CONFIG.direccion || NEGOCIO_CONFIG.ubicacion})`;
+  };
+
   const construirUrlWhatsAppCita = (reserva) => {
     const waActivo = obtenerWhatsappActivo();
-    const esDom = reserva.modalidad === 'domicilio';
-    const lineaDom = esDom && reserva.domicilioDireccion
-      ? `\n🛵 Domicilio: ${reserva.domicilioDireccion} (${formatearCOP(reserva.domicilioRecargo || 0)})`
-      : '';
     const msg = encodeURIComponent(
       `Hola! Confirmo/consulto mi turno en ${NEGOCIO_CONFIG.nombre}:\n` +
       `✂️ Servicio: ${reserva.servicioNombre}\n` +
-      `📅 Fecha: ${reserva.fecha} a las ${reserva.hora} hs${lineaDom}\n` +
-      `💵 Total: ${formatearCOP(reserva.precio)}\n` +
+      `📅 Fecha y hora: ${reserva.fecha} a las ${reserva.hora} hs\n` +
+      `📍 Modalidad: ${describirModalidad(reserva)}\n` +
+      `💵 Total: ${formatearCOP(reserva.precio)} COP\n` +
       `📱 Teléfono: ${consultaTelefono.value.trim()}\n` +
       `¡Gracias!`
     );
@@ -224,8 +230,8 @@ function configurarConsultaCita() {
       const filas = [
         ['Servicio', reserva.servicioNombre],
         ['Fecha y hora', `${reserva.fecha} a las ${reserva.hora} h`],
-        ['Modalidad', reserva.modalidad === 'domicilio' ? `A domicilio (${reserva.domicilioDireccion || 'Cali'})` : 'En barbería'],
-        ['Total', formatearCOP(reserva.precio)],
+        ['Modalidad', describirModalidad(reserva)],
+        ['Total', `${formatearCOP(reserva.precio)} COP`],
         ['Estado', reserva.estado]
       ];
       filas.forEach(([k, v]) => {
@@ -783,8 +789,8 @@ function cargarLeafletYMapa() {
   const inicializar = () => {
     const L = window.L;
     if (!L || !mapEl) return;
-    const base = NEGOCIO_CONFIG.coordenadasBase || { lat: 3.4495, lng: -76.5070 };
-    mapaLeaflet = L.map(mapEl, { zoomControl: true }).setView([base.lat, base.lng], 14);
+    const base = NEGOCIO_CONFIG.coordenadasBase || { lat: 3.454597, lng: -76.4882507 };
+    mapaLeaflet = L.map(mapEl, { zoomControl: true }).setView([base.lat, base.lng], 15);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap'
@@ -795,7 +801,7 @@ function cargarLeafletYMapa() {
       color: '#d4af37',
       fillColor: '#d4af37',
       fillOpacity: 0.9
-    }).addTo(mapaLeaflet).bindPopup('<b>Frank Barber</b><br>Base (La Nueva Base, Cali)').openPopup();
+    }).addTo(mapaLeaflet).bindPopup(`<b>Barbería ${NEGOCIO_CONFIG.nombre}</b><br>${NEGOCIO_CONFIG.direccion}`).openPopup();
 
     const moverPin = (lat, lng) => {
       if (!marcadorCliente) {

@@ -334,40 +334,17 @@
     <!-- PESTAÑA 3: SERVICIOS Y PRECIOS -->
     <div id="tabServicios" class="barbero-tab-panel" hidden>
       <section class="booking-panel" style="margin-top: 8px;">
-        <div class="section-header" style="margin-top: 0;">
-          <h2 class="section-title">Servicios y Precios</h2>
-          <p class="section-desc">Crea, edita o activa/desactiva servicios. Los cambios se reflejan de inmediato para tus clientes.</p>
+        <div class="section-header" style="margin-top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap;">
+          <div>
+            <h2 class="section-title">Servicios y Precios</h2>
+            <p class="section-desc">Crea, edita o activa/desactiva servicios. Los cambios se reflejan de inmediato para tus clientes.</p>
+          </div>
+          <button type="button" id="btnCrearServicio" class="nav-btn primary" style="padding: 10px 18px; font-weight: 600; white-space: nowrap;">
+            + Crear servicio
+          </button>
         </div>
 
-        <form id="formServicioBarbero" class="servicio-form-grid">
-          <input type="hidden" id="srvIdEdit" value="">
-          <div class="form-group">
-            <label for="srvNombre" class="form-label">Nombre del servicio *</label>
-            <input type="text" id="srvNombre" class="form-input" placeholder="Ej: Corte con barba" maxlength="60" required>
-          </div>
-          <div class="form-group">
-            <label for="srvPrecio" class="form-label">Precio (COP) *</label>
-            <input type="number" id="srvPrecio" class="form-input" min="0" step="500" placeholder="20000" required>
-          </div>
-          <div class="form-group">
-            <label for="srvDuracion" class="form-label">Duración (min) *</label>
-            <input type="number" id="srvDuracion" class="form-input" min="5" max="240" step="5" value="30" required>
-          </div>
-          <div class="form-group" style="grid-column: 1 / -1;">
-            <label for="srvDescripcion" class="form-label">Descripción breve</label>
-            <input type="text" id="srvDescripcion" class="form-input" maxlength="200" placeholder="Descripción visible para el cliente...">
-          </div>
-          <div style="grid-column: 1 / -1; display: flex; gap: 10px; flex-wrap: wrap;">
-            <button type="submit" id="btnGuardarServicio" class="nav-btn primary" style="padding: 10px 18px; font-weight: 600;">
-              💾 Guardar servicio
-            </button>
-            <button type="button" id="btnCancelarEdicionServicio" class="nav-btn" style="display: none;">
-              Cancelar edición
-            </button>
-          </div>
-        </form>
-
-        <h3 style="font-size: 1rem; margin: 20px 0 10px;">Catálogo actual</h3>
+        <h3 style="font-size: 1rem; margin: 16px 0 10px;">Catálogo actual</h3>
         <div id="serviciosBarberoLista" class="servicios-barbero-lista"></div>
       </section>
     </div>
@@ -485,6 +462,58 @@
             Guardar Turno
           </button>
           <button type="button" id="btnCerrarModalManual" class="btn-secondary" style="width: auto; padding: 0 16px;">
+            Cancelar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal para Crear / Editar Servicio -->
+  <div class="modal-overlay" id="modalServicio" role="dialog" aria-modal="true" aria-labelledby="modalServicioTitulo">
+    <div class="modal-card" style="text-align: left; max-width: 480px;">
+      <h2 id="modalServicioTitulo" style="font-size: 1.3rem; margin-bottom: 4px;">Crear servicio</h2>
+      <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 16px;">
+        Configura el nombre, precio en COP, duración y disponibilidad del servicio.
+      </p>
+
+      <form id="formServicioBarbero">
+        <input type="hidden" id="srvIdEdit" value="">
+
+        <div class="form-group">
+          <label for="srvNombre" class="form-label">Nombre del servicio *</label>
+          <input type="text" id="srvNombre" class="form-input" placeholder="Ej: Corte con barba" maxlength="60" required>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="srvPrecio" class="form-label">Precio (COP) *</label>
+            <input type="number" id="srvPrecio" class="form-input" min="0" step="500" placeholder="20000" required>
+          </div>
+          <div class="form-group">
+            <label for="srvDuracion" class="form-label">Duración (min) *</label>
+            <input type="number" id="srvDuracion" class="form-input" min="5" max="240" step="5" value="30" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="srvDescripcion" class="form-label">Descripción breve</label>
+          <input type="text" id="srvDescripcion" class="form-input" maxlength="200" placeholder="Descripción visible para el cliente...">
+        </div>
+
+        <div class="form-group">
+          <label for="srvActivo" class="form-label">Estado</label>
+          <select id="srvActivo" class="form-select">
+            <option value="true">Activo (visible para clientes)</option>
+            <option value="false">Inactivo (oculto para clientes)</option>
+          </select>
+        </div>
+
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+          <button type="submit" id="btnGuardarServicio" class="btn-primary-large">
+            Guardar servicio
+          </button>
+          <button type="button" id="btnCerrarModalServicio" class="btn-secondary" style="width: auto; padding: 0 16px;">
             Cancelar
           </button>
         </div>

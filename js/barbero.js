@@ -1785,26 +1785,76 @@ function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
   svgEl.addEventListener('mouseleave', () => limpiarSeleccion());
 }
 
-function configurarEventosServicios() {
+function abrirModalServicio(servicio = null) {
+  const modal = document.getElementById('modalServicio');
   const form = document.getElementById('formServicioBarbero');
-  const btnCancelar = document.getElementById('btnCancelarEdicionServicio');
+  const titulo = document.getElementById('modalServicioTitulo');
   const idInput = document.getElementById('srvIdEdit');
   const nombreInput = document.getElementById('srvNombre');
   const precioInput = document.getElementById('srvPrecio');
   const durInput = document.getElementById('srvDuracion');
   const descInput = document.getElementById('srvDescripcion');
+  const activoSelect = document.getElementById('srvActivo');
+  const btnGuardar = document.getElementById('btnGuardarServicio');
+  if (!modal || !form) return;
+
+  form.reset();
+  if (servicio) {
+    if (titulo) titulo.textContent = 'Editar servicio';
+    if (idInput) idInput.value = servicio.id || '';
+    if (nombreInput) nombreInput.value = servicio.nombre || '';
+    if (precioInput) precioInput.value = String(servicio.precio ?? 0);
+    if (durInput) durInput.value = String(servicio.duracionMinutos || 30);
+    if (descInput) descInput.value = servicio.descripcion || '';
+    if (activoSelect) activoSelect.value = servicio.activo === false ? 'false' : 'true';
+    if (btnGuardar) btnGuardar.textContent = 'Guardar cambios';
+  } else {
+    if (titulo) titulo.textContent = 'Crear servicio';
+    if (idInput) idInput.value = '';
+    if (durInput) durInput.value = '30';
+    if (activoSelect) activoSelect.value = 'true';
+    if (btnGuardar) btnGuardar.textContent = 'Guardar servicio';
+  }
+
+  modal.classList.add('active');
+  setTimeout(() => nombreInput?.focus(), 60);
+}
+
+function cerrarModalServicio() {
+  const modal = document.getElementById('modalServicio');
+  if (modal) modal.classList.remove('active');
+}
+
+function configurarEventosServicios() {
+  const modal = document.getElementById('modalServicio');
+  const form = document.getElementById('formServicioBarbero');
+  const btnCrear = document.getElementById('btnCrearServicio');
+  const btnCerrar = document.getElementById('btnCerrarModalServicio');
+  const idInput = document.getElementById('srvIdEdit');
+  const nombreInput = document.getElementById('srvNombre');
+  const precioInput = document.getElementById('srvPrecio');
+  const durInput = document.getElementById('srvDuracion');
+  const descInput = document.getElementById('srvDescripcion');
+  const activoSelect = document.getElementById('srvActivo');
   const btnGuardar = document.getElementById('btnGuardarServicio');
   if (!form) return;
 
-  const limpiar = () => {
-    form.reset();
-    if (idInput) idInput.value = '';
-    if (durInput) durInput.value = '30';
-    if (btnCancelar) btnCancelar.style.display = 'none';
-    if (btnGuardar) btnGuardar.textContent = '💾 Guardar servicio';
-  };
-
-  if (btnCancelar) btnCancelar.addEventListener('click', limpiar);
+  if (btnCrear) {
+    btnCrear.addEventListener('click', () => abrirModalServicio(null));
+  }
+  if (btnCerrar) {
+    btnCerrar.addEventListener('click', cerrarModalServicio);
+  }
+  if (modal) {
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) cerrarModalServicio();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('active')) {
+      cerrarModalServicio();
+    }
+  });
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1816,10 +1866,10 @@ function configurarEventosServicios() {
         precio: precioInput?.value || 0,
         duracionMinutos: durInput?.value || 30,
         descripcion: descInput?.value || '',
-        activo: true
+        activo: activoSelect ? activoSelect.value !== 'false' : true
       });
       mostrarToast('Servicio guardado y sincronizado.', 'success');
-      limpiar();
+      cerrarModalServicio();
       await cargarServiciosAsync({ incluirInactivos: true });
       poblarSelectServiciosManual();
       renderizarServiciosBarbero();
@@ -1865,15 +1915,7 @@ function renderizarServiciosBarbero() {
     btn.addEventListener('click', () => {
       const s = servicios.find((x) => x.id === btn.dataset.srvEdit);
       if (!s) return;
-      document.getElementById('srvIdEdit').value = s.id;
-      document.getElementById('srvNombre').value = s.nombre;
-      document.getElementById('srvPrecio').value = String(s.precio);
-      document.getElementById('srvDuracion').value = String(s.duracionMinutos);
-      document.getElementById('srvDescripcion').value = s.descripcion || '';
-      const btnCan = document.getElementById('btnCancelarEdicionServicio');
-      const btnGua = document.getElementById('btnGuardarServicio');
-      if (btnCan) btnCan.style.display = 'inline-flex';
-      if (btnGua) btnGua.textContent = '💾 Actualizar servicio';
+      abrirModalServicio(s);
     });
   });
 
