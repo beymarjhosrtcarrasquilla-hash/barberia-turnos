@@ -2797,3 +2797,210 @@ body.has-bottom-nav {
     opacity: 0.65;
   }
 }
+
+/* ==========================================================================
+   PESTAÑA CLIENTES Y FIDELIDAD SELECTIVA (PORTAL BARBERO)
+   ========================================================================== */
+
+.clientes-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.clientes-search-wrap .form-input {
+  width: 100%;
+}
+
+.clientes-filtros-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.clientes-filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.clientes-filter-pills .nav-btn.active {
+  background: var(--primary);
+  color: #111;
+  border-color: var(--primary);
+  font-weight: 700;
+}
+
+.clientes-lista {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.cliente-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.cliente-card.is-fiel {
+  border-color: rgba(212, 175, 55, 0.55);
+  background: rgba(212, 175, 55, 0.06);
+}
+
+.cliente-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.cliente-identidad {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.cliente-nombre-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cliente-nombre {
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: var(--text-main);
+  margin: 0;
+}
+
+.cliente-telefono {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.cliente-telefono a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.cliente-telefono a:hover {
+  text-decoration: underline;
+}
+
+.cliente-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.cliente-badge-fiel {
+  background: rgba(212, 175, 55, 0.2);
+  color: var(--primary);
+  border: 1px solid rgba(212, 175, 55, 0.45);
+}
+
+.cliente-badge-sugerido {
+  background: rgba(34, 197, 94, 0.14);
+  color: var(--success);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+}
+
+.cliente-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-fidelidad {
+  font-size: 0.8rem;
+  padding: 6px 12px;
+  font-weight: 600;
+}
+
+.btn-fidelidad.is-fiel {
+  background: rgba(212, 175, 55, 0.18);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.cliente-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.cliente-stat-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cliente-stat-label {
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+.cliente-stat-val {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.cliente-historial-wrap {
+  margin-top: 10px;
+}
+
+.cliente-historial-lista {
+  margin-top: 8px;
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.cliente-historial-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.08);
+}
+
+.cliente-historial-item:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.cliente-historial-fecha {
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.cliente-historial-meta {
+  color: var(--text-muted);
+}

@@ -17,7 +17,8 @@ const STORAGE_KEYS = {
   DIAS_CERRADOS: 'barberia_dias_cerrados_v1',
   ESTADO_BARBERO: 'frankbarber_estado_barbero_v1',
   COLA_PRIORITARIA: 'frankbarber_cola_prioritaria_v1',
-  HORARIO_SEMANAL: 'frankbarber_horario_semanal_v1'
+  HORARIO_SEMANAL: 'frankbarber_horario_semanal_v1',
+  CLIENTES_FIELES: 'frankbarber_clientes_fieles_v1'
 };
 
 const FECHA_SENTINEL_INACTIVO = '1900-01-01';
@@ -1399,6 +1400,46 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       return true;
     },
 
+    async obtenerClientesFieles() {
+      const token = await asegurarTokenBarbero();
+      const sesion = leerSesion();
+      const r = await fetch(`${baseUrl}/auth/v1/user`, {
+        method: 'GET',
+        headers: buildHeaders(token)
+      });
+      if (!r.ok) {
+        const meta = sesion?.user?.user_metadata?.clientes_fieles;
+        return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
+      }
+      const user = await r.json();
+      if (sesion && user) {
+        guardarSesion({ ...sesion, user });
+      }
+      const meta = user?.user_metadata?.clientes_fieles;
+      return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
+    },
+
+    async guardarClientesFieles(mapaFieles) {
+      const token = await asegurarTokenBarbero();
+      const sesion = leerSesion();
+      const r = await fetch(`${baseUrl}/auth/v1/user`, {
+        method: 'PUT',
+        headers: buildHeaders(token),
+        body: JSON.stringify({
+          data: {
+            ...(sesion?.user?.user_metadata || {}),
+            clientes_fieles: mapaFieles
+          }
+        })
+      });
+      if (!r.ok) throw new Error(await parseError(r, 'No se pudo guardar la lista de clientes fieles.'));
+      const updatedUser = await r.json();
+      if (sesion && updatedUser) {
+        guardarSesion({ ...sesion, user: updatedUser });
+      }
+      return mapaFieles;
+    },
+
     async alternarBloqueoHora(fecha, hora, bloquear) {
       const token = await asegurarTokenBarbero();
       if (bloquear) {
@@ -1771,6 +1812,76 @@ export async function cambiarEstadoBarberoAsync(activo) {
   const estadoInactivo = { activo: false, desde: resultado.desde || new Date().toISOString() };
   guardarEstadoBarberoLocal(estadoInactivo);
   return estadoInactivo;
+}
+
+function normalizarMapaClientesFieles(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const limpio = {};
+  Object.entries(raw).forEach(([clave, val]) => {
+    const k = sanitizarTexto(clave, 80);
+    if (!k) return;
+    if (val && typeof val === 'object') {
+      limpio[k] = {
+        nombre: sanitizarTexto(val.nombre || '', 60),
+        telefono: sanitizarTexto(val.telefono || '', 25),
+        marcadoEn: sanitizarTexto(val.marcadoEn || '', 40) || new Date().toISOString()
+      };
+    } else if (val) {
+      limpio[k] = { nombre: '', telefono: k, marcadoEn: new Date().toISOString() };
+    }
+  });
+  return limpio;
+}
+
+export function obtenerClientesFielesLocal() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CLIENTES_FIELES);
+    if (!raw) return {};
+    return normalizarMapaClientesFieles(JSON.parse(raw));
+  } catch (_) {
+    return {};
+  }
+}
+
+function guardarClientesFielesLocal(mapa) {
+  const norm = normalizarMapaClientesFieles(mapa);
+  try {
+    localStorage.setItem(STORAGE_KEYS.CLIENTES_FIELES, JSON.stringify(norm));
+  } catch (_) {}
+  return norm;
+}
+
+export async function sincronizarClientesFielesAsync() {
+  if (!esModoSupabase()) {
+    return obtenerClientesFielesLocal();
+  }
+  try {
+    const remoto = await adaptador.obtenerClientesFieles();
+    return guardarClientesFielesLocal(remoto);
+  } catch (err) {
+    console.warn('No se pudo sincronizar clientes fieles:', err.message);
+    return obtenerClientesFielesLocal();
+  }
+}
+
+export async function alternarClienteFielAsync({ clave, nombre = '', telefono = '', fiel = true }) {
+  const k = sanitizarTexto(clave, 80);
+  if (!k) throw new Error('Identificador de cliente inválido.');
+  const actual = obtenerClientesFielesLocal();
+  const siguiente = { ...actual };
+  if (fiel) {
+    siguiente[k] = {
+      nombre: sanitizarTexto(nombre, 60),
+      telefono: sanitizarTexto(telefono, 25),
+      marcadoEn: new Date().toISOString()
+    };
+  } else {
+    delete siguiente[k];
+  }
+  if (esModoSupabase()) {
+    await adaptador.guardarClientesFieles(siguiente);
+  }
+  return guardarClientesFielesLocal(siguiente);
 }
 
 /**

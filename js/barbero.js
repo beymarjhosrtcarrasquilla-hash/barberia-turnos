@@ -5,6 +5,7 @@ import {
   HORARIOS_CONFIG,
   HORARIO_SEMANAL_DEFAULT,
   obtenerServiciosCatalogo,
+  buscarServicioPorId,
   cargarServiciosAsync,
   guardarServicioBarberoAsync,
   alternarActivoServicioAsync,
@@ -41,6 +42,10 @@ import {
   hoyLocalISO,
   normalizarFecha,
   normalizarEstadoReserva,
+  normalizarTelefonoCO,
+  obtenerClientesFielesLocal,
+  sincronizarClientesFielesAsync,
+  alternarClienteFielAsync,
   formatearCOP,
   generarSlotsDisponibles,
   verificarPinBarbero,
@@ -63,7 +68,11 @@ const estadoPanel = {
   mostrarTodas: true,
   seleccionados: new Set(),
   tabActiva: 'agenda',
-  periodoGanancias: 'hoy'
+  periodoGanancias: 'hoy',
+  filtroClientes: 'todos',
+  ordenClientes: 'ultima',
+  busquedaClientes: '',
+  clientesHistorialAbierto: new Set()
 };
 let turnosVisiblesActuales = [];
 let todasReservasCache = [];
@@ -150,6 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
   configurarEventosAuth();
   configurarPestanasBarbero();
   configurarEventosAgenda();
+  configurarEventosClientes();
   configurarEventosBloqueoColapsable();
   configurarEventosGanancias();
   configurarEventosServicios();
@@ -286,7 +296,8 @@ async function verificarAutenticacion() {
     actualizarTextoFechaTitulo();
     await Promise.all([
       cargarServiciosAsync({ incluirInactivos: true }),
-      sincronizarHorarioSemanalAsync()
+      sincronizarHorarioSemanalAsync(),
+      sincronizarClientesFielesAsync()
     ]);
     poblarSelectServiciosManual();
     renderizarServiciosBarbero();
@@ -853,6 +864,9 @@ async function cargarTurnos() {
 
   // Calcular métricas del día (independiente de los filtros)
   actualizarMetricas(reservasDia);
+  if (estadoPanel.tabActiva === 'clientes') {
+    renderizarClientes();
+  }
   if (estadoPanel.tabActiva === 'ganancias') {
     renderizarGanancias();
   }
@@ -1439,6 +1453,7 @@ function configurarPestanasBarbero() {
   const tabs = document.querySelectorAll('#barberoBottomNav [data-tab]');
   const paneles = {
     agenda: document.getElementById('tabAgenda'),
+    clientes: document.getElementById('tabClientes'),
     ganancias: document.getElementById('tabGanancias'),
     servicios: document.getElementById('tabServicios'),
     cuenta: document.getElementById('tabCuenta')
@@ -1465,6 +1480,7 @@ function configurarPestanasBarbero() {
       el.classList.toggle('active', activo);
     });
     if (target === 'agenda') actualizarTextoFechaTitulo();
+    if (target === 'clientes') renderizarClientes();
     if (target === 'ganancias') renderizarGanancias();
     if (target === 'servicios') {
       renderizarServiciosBarbero();
@@ -2534,4 +2550,371 @@ function mostrarToast(mensaje, tipo = 'info') {
 
 function registrarServiceWorker() {
   registrarServiceWorkerActualizable();
+}
+
+/* ==========================================================================
+   PESTAÑA CLIENTES, HISTORIAL Y FIDELIDAD SELECTIVA
+   ========================================================================== */
+
+function normalizarClaveCliente(reserva) {
+  const telNorm = normalizarTelefonoCO(reserva?.telefono || '');
+  if (telNorm) return telNorm;
+  const digitos = String(reserva?.telefono || '').replace(/\D/g, '');
+  if (digitos.length >= 7) return `tel:${digitos}`;
+  const nombre = String(reserva?.cliente || 'cliente').trim().toLowerCase().replace(/\s+/g, ' ');
+  return `nom:${nombre}`;
+}
+
+function formatearFechaCortaCliente(fechaISO) {
+  if (!fechaISO || !/^\d{4}-\d{2}-\d{2}$/.test(fechaISO)) return fechaISO || '—';
+  const [y, m, d] = fechaISO.split('-');
+  return `${d}/${m}/${y}`;
+}
+
+function calcularFrecuenciaCliente(visitasValidas = []) {
+  const ordenadas = [...visitasValidas].sort((a, b) =>
+    a.fecha.localeCompare(b.fecha) || String(a.hora || '').localeCompare(String(b.hora || ''))
+  );
+  const totalValidas = ordenadas.length;
+  const completadas = ordenadas.filter((r) => r.estado === 'completado').length;
+
+  if (totalValidas <= 1) {
+    return {
+      diasPromedio: null,
+      etiqueta: '1 visita registrada / ocasional',
+      esRecurrenteSugerido: false
+    };
+  }
+
+  const fechasUnicas = Array.from(new Set(ordenadas.map((r) => r.fecha).filter(Boolean))).sort();
+  if (fechasUnicas.length < 2) {
+    return {
+      diasPromedio: 0,
+      etiqueta: `${totalValidas} visitas (mismo día)`,
+      esRecurrenteSugerido: completadas >= 2
+    };
+  }
+
+  let sumaDias = 0;
+  for (let i = 1; i < fechasUnicas.length; i++) {
+    const msA = new Date(`${fechasUnicas[i - 1]}T12:00:00`).getTime();
+    const msB = new Date(`${fechasUnicas[i]}T12:00:00`).getTime();
+    sumaDias += Math.max(0, Math.round((msB - msA) / 86400000));
+  }
+  const diasPromedio = Math.round(sumaDias / (fechasUnicas.length - 1));
+
+  let etiqueta;
+  if (diasPromedio <= 1) {
+    etiqueta = 'Cada ~1 día';
+  } else if (diasPromedio < 14) {
+    etiqueta = `Cada ~${diasPromedio} días`;
+  } else {
+    const semanas = Math.max(2, Math.round(diasPromedio / 7));
+    etiqueta = `Cada ~${diasPromedio} días (~${semanas} sem.)`;
+  }
+
+  // Sugerencia meramente informativa para revisión manual del barbero (nunca auto-inscribe)
+  const esRecurrenteSugerido = completadas >= 2 || (totalValidas >= 2 && diasPromedio <= 45);
+  return {
+    diasPromedio,
+    etiqueta,
+    esRecurrenteSugerido
+  };
+}
+
+function consolidarClientesDesdeReservas(reservas = [], mapaFieles = {}) {
+  const mapa = new Map();
+
+  reservas.forEach((r) => {
+    const clave = normalizarClaveCliente(r);
+    let entry = mapa.get(clave);
+    if (!entry) {
+      entry = {
+        clave,
+        nombre: String(r.cliente || 'Cliente').trim(),
+        telefono: normalizarTelefonoCO(r.telefono) || String(r.telefono || '').trim(),
+        citas: [],
+        ultimaFechaCita: ''
+      };
+      mapa.set(clave, entry);
+    }
+
+    entry.citas.push(r);
+    const fechaHora = `${r.fecha || ''} ${r.hora || ''}`;
+    if (fechaHora >= entry.ultimaFechaCita) {
+      entry.ultimaFechaCita = fechaHora;
+      if (r.cliente && String(r.cliente).trim()) {
+        entry.nombre = String(r.cliente).trim();
+      }
+      const telActual = normalizarTelefonoCO(r.telefono) || String(r.telefono || '').trim();
+      if (telActual) entry.telefono = telActual;
+    }
+  });
+
+  const clientes = [];
+  mapa.forEach((entry) => {
+    const citasDesc = [...entry.citas].sort((a, b) =>
+      String(b.fecha || '').localeCompare(String(a.fecha || '')) ||
+      String(b.hora || '').localeCompare(String(a.hora || ''))
+    );
+    const citasNoCanceladas = citasDesc.filter((r) => r.estado !== 'cancelado');
+    const completadas = citasDesc.filter((r) => r.estado === 'completado').length;
+    const ultimaVisita = (citasNoCanceladas[0] || citasDesc[0])?.fecha || '';
+    const frecuencia = calcularFrecuenciaCliente(citasNoCanceladas);
+    const registroFiel = mapaFieles[entry.clave] || null;
+    const esFiel = Boolean(registroFiel);
+    const esSugerido = !esFiel && frecuencia.esRecurrenteSugerido;
+
+    clientes.push({
+      clave: entry.clave,
+      nombre: entry.nombre,
+      telefono: entry.telefono,
+      citas: citasDesc,
+      totalCitas: citasDesc.length,
+      activas: citasNoCanceladas.length,
+      completadas,
+      ultimaVisita,
+      frecuencia,
+      esFiel,
+      marcadoFielEn: registroFiel?.marcadoEn || null,
+      esSugerido
+    });
+  });
+
+  return clientes;
+}
+
+function configurarEventosClientes() {
+  const inputBuscar = document.getElementById('clientesBuscarInput');
+  const filtroWrap = document.getElementById('clientesFiltroTipo');
+  const ordenSelect = document.getElementById('clientesOrdenSelect');
+  const lista = document.getElementById('clientesLista');
+
+  if (inputBuscar) {
+    inputBuscar.addEventListener('input', () => {
+      estadoPanel.busquedaClientes = inputBuscar.value.trim();
+      renderizarClientes();
+    });
+  }
+
+  if (filtroWrap) {
+    filtroWrap.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-filtro]');
+      if (!btn) return;
+      estadoPanel.filtroClientes = btn.dataset.filtro || 'todos';
+      filtroWrap.querySelectorAll('button[data-filtro]').forEach((b) => {
+        b.classList.toggle('active', b === btn);
+      });
+      renderizarClientes();
+    });
+  }
+
+  if (ordenSelect) {
+    ordenSelect.addEventListener('change', () => {
+      estadoPanel.ordenClientes = ordenSelect.value || 'ultima';
+      renderizarClientes();
+    });
+  }
+
+  if (lista) {
+    lista.addEventListener('click', async (e) => {
+      const btnFiel = e.target.closest('[data-action="toggle-fiel"]');
+      if (btnFiel) {
+        const clave = btnFiel.dataset.clave;
+        const nombre = btnFiel.dataset.nombre || '';
+        const telefono = btnFiel.dataset.telefono || '';
+        const marcar = btnFiel.dataset.fiel !== 'true';
+        if (!clave) return;
+        btnFiel.disabled = true;
+        try {
+          await alternarClienteFielAsync({ clave, nombre, telefono, fiel: marcar });
+          mostrarToast(
+            marcar
+              ? `${nombre || 'Cliente'} marcado como cliente fiel.`
+              : `${nombre || 'Cliente'} quitado de fidelidad.`,
+            'success'
+          );
+          renderizarClientes();
+        } catch (err) {
+          mostrarToast(err?.message || 'No se pudo actualizar fidelidad.', 'error');
+        } finally {
+          btnFiel.disabled = false;
+        }
+        return;
+      }
+
+      const btnHist = e.target.closest('[data-action="toggle-historial"]');
+      if (btnHist) {
+        const clave = btnHist.dataset.clave;
+        if (!clave) return;
+        if (estadoPanel.clientesHistorialAbierto.has(clave)) {
+          estadoPanel.clientesHistorialAbierto.delete(clave);
+        } else {
+          estadoPanel.clientesHistorialAbierto.add(clave);
+        }
+        renderizarClientes();
+      }
+    });
+  }
+}
+
+function renderizarClientes() {
+  const lista = document.getElementById('clientesLista');
+  const vacioMsg = document.getElementById('clientesVacioMsg');
+  const metTotal = document.getElementById('cliTotalClientes');
+  const metFieles = document.getElementById('cliTotalFieles');
+  const metSugeridos = document.getElementById('cliTotalSugeridos');
+  const metVisitas = document.getElementById('cliTotalVisitasAtendidas');
+  if (!lista) return;
+
+  const mapaFieles = obtenerClientesFielesLocal();
+  const todosClientes = consolidarClientesDesdeReservas(todasReservasCache, mapaFieles);
+
+  const totalFieles = todosClientes.filter((c) => c.esFiel).length;
+  const totalSugeridos = todosClientes.filter((c) => c.esSugerido).length;
+  const totalAtendidas = todosClientes.reduce((acc, c) => acc + c.completadas, 0);
+
+  if (metTotal) metTotal.textContent = String(todosClientes.length);
+  if (metFieles) metFieles.textContent = String(totalFieles);
+  if (metSugeridos) metSugeridos.textContent = String(totalSugeridos);
+  if (metVisitas) metVisitas.textContent = String(totalAtendidas);
+
+  let filtrados = todosClientes;
+  const q = (estadoPanel.busquedaClientes || '').toLowerCase();
+  const qDigits = q.replace(/\D/g, '');
+  if (q) {
+    filtrados = filtrados.filter((c) => {
+      const nom = c.nombre.toLowerCase();
+      const tel = c.telefono.toLowerCase();
+      const telDigits = tel.replace(/\D/g, '');
+      return nom.includes(q) || tel.includes(q) || (qDigits && telDigits.includes(qDigits));
+    });
+  }
+
+  if (estadoPanel.filtroClientes === 'fieles') {
+    filtrados = filtrados.filter((c) => c.esFiel);
+  } else if (estadoPanel.filtroClientes === 'sugeridos') {
+    filtrados = filtrados.filter((c) => c.esSugerido);
+  } else if (estadoPanel.filtroClientes === 'ocasionales') {
+    filtrados = filtrados.filter((c) => c.activas <= 1 && !c.esFiel);
+  }
+
+  const orden = estadoPanel.ordenClientes || 'ultima';
+  filtrados = [...filtrados].sort((a, b) => {
+    if (orden === 'visitas') {
+      return (b.completadas - a.completadas) || (b.totalCitas - a.totalCitas) || b.ultimaVisita.localeCompare(a.ultimaVisita);
+    }
+    if (orden === 'nombre') {
+      return a.nombre.localeCompare(b.nombre, 'es');
+    }
+    return b.ultimaVisita.localeCompare(a.ultimaVisita) || (b.completadas - a.completadas);
+  });
+
+  if (filtrados.length === 0) {
+    lista.innerHTML = '';
+    if (vacioMsg) vacioMsg.style.display = 'block';
+    return;
+  }
+
+  if (vacioMsg) vacioMsg.style.display = 'none';
+
+  const estadoTexto = {
+    pendiente: 'Pendiente',
+    confirmado: 'Confirmado',
+    completado: 'Atendida',
+    cancelado: 'Cancelada'
+  };
+
+  lista.innerHTML = filtrados.map((c) => {
+    const abierto = estadoPanel.clientesHistorialAbierto.has(c.clave);
+    const telHref = c.telefono ? `tel:${esc(c.telefono)}` : '';
+    const waDigits = c.telefono ? c.telefono.replace(/\D/g, '') : '';
+    const badgeFiel = c.esFiel
+      ? '<span class="cliente-badge cliente-badge-fiel">★ Cliente fiel</span>'
+      : '';
+    const badgeSugerido = c.esSugerido
+      ? '<span class="cliente-badge cliente-badge-sugerido" title="Sugerencia por recurrencia: revisa si deseas marcarlo manualmente">Recurrente • Revisar</span>'
+      : '';
+
+    const historialHtml = abierto
+      ? `<div class="cliente-historial-lista">
+          ${c.citas.slice(0, 12).map((cita) => {
+            const srv = buscarServicioPorId(cita.servicioId);
+            const srvNombre = srv ? srv.nombre : (cita.servicioId || 'Servicio');
+            const estLabel = estadoTexto[cita.estado] || cita.estado || '—';
+            return `
+              <div class="cliente-historial-item">
+                <div>
+                  <span class="cliente-historial-fecha">${esc(formatearFechaCortaCliente(cita.fecha))} • ${esc(cita.hora || '')}</span>
+                  <span class="cliente-historial-meta"> — ${esc(srvNombre)}</span>
+                </div>
+                <span class="badge-estado estado-${esc(cita.estado)}">${esc(estLabel)}</span>
+              </div>
+            `;
+          }).join('')}
+          ${c.citas.length > 12 ? `<div class="cliente-historial-meta" style="font-size: 0.78rem;">Mostrando las 12 citas más recientes de ${c.citas.length}.</div>` : ''}
+        </div>`
+      : '';
+
+    return `
+      <article class="cliente-card ${c.esFiel ? 'is-fiel' : ''}">
+        <div class="cliente-card-top">
+          <div class="cliente-identidad">
+            <div class="cliente-nombre-row">
+              <h3 class="cliente-nombre">${esc(c.nombre)}</h3>
+              ${badgeFiel}
+              ${badgeSugerido}
+            </div>
+            <div class="cliente-telefono">
+              ${c.telefono ? `<a href="${telHref}">${esc(c.telefono)}</a>` : '<span>Sin teléfono</span>'}
+              ${waDigits.length >= 10 ? `<span>•</span><a href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
+            </div>
+          </div>
+          <div class="cliente-acciones">
+            <button
+              type="button"
+              class="nav-btn btn-fidelidad ${c.esFiel ? 'is-fiel' : ''}"
+              data-action="toggle-fiel"
+              data-clave="${esc(c.clave)}"
+              data-nombre="${esc(c.nombre)}"
+              data-telefono="${esc(c.telefono)}"
+              data-fiel="${c.esFiel ? 'true' : 'false'}"
+              aria-pressed="${c.esFiel ? 'true' : 'false'}"
+            >
+              ${c.esFiel ? '★ Quitar fidelidad' : '☆ Marcar como fiel'}
+            </button>
+          </div>
+        </div>
+
+        <div class="cliente-stats-grid">
+          <div class="cliente-stat-item">
+            <span class="cliente-stat-label">Visitas</span>
+            <span class="cliente-stat-val">${c.totalCitas} total${c.totalCitas === 1 ? '' : 'es'} (${c.completadas} atendida${c.completadas === 1 ? '' : 's'})</span>
+          </div>
+          <div class="cliente-stat-item">
+            <span class="cliente-stat-label">Última visita</span>
+            <span class="cliente-stat-val">${esc(formatearFechaCortaCliente(c.ultimaVisita))}</span>
+          </div>
+          <div class="cliente-stat-item">
+            <span class="cliente-stat-label">Frecuencia</span>
+            <span class="cliente-stat-val">${esc(c.frecuencia.etiqueta)}</span>
+          </div>
+        </div>
+
+        <div class="cliente-historial-wrap">
+          <button
+            type="button"
+            class="nav-btn"
+            style="font-size: 0.78rem; padding: 5px 10px;"
+            data-action="toggle-historial"
+            data-clave="${esc(c.clave)}"
+            aria-expanded="${abierto ? 'true' : 'false'}"
+          >
+            ${abierto ? '▴ Ocultar historial' : `▾ Ver historial (${c.totalCitas})`}
+          </button>
+          ${historialHtml}
+        </div>
+      </article>
+    `;
+  }).join('');
 }

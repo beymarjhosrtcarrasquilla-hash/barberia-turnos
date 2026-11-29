@@ -266,7 +266,63 @@
 
     </div><!-- /tabAgenda -->
 
-    <!-- PESTAÑA 2: GANANCIAS -->
+    <!-- PESTAÑA 2: CLIENTES Y FIDELIDAD -->
+    <div id="tabClientes" class="barbero-tab-panel" hidden>
+      <section class="booking-panel" style="margin-top: 8px;">
+        <div class="section-header" style="margin-top: 0;">
+          <h2 class="section-title">Clientes y Fidelidad</h2>
+          <p class="section-desc">Registro consolidado desde tus citas. La fidelidad es <strong>manual y selectiva</strong>: usa la frecuencia como guía y decide a quién marcar como cliente fiel.</p>
+        </div>
+
+        <div class="metrics-bar" style="margin-top: 14px;">
+          <div class="metric-card">
+            <span class="metric-title">Clientes Únicos</span>
+            <span class="metric-value" id="cliTotalClientes">0</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">Clientes Fieles</span>
+            <span class="metric-value highlight" id="cliTotalFieles">0</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">Recurrentes Sugeridos</span>
+            <span class="metric-value" id="cliTotalSugeridos" style="color: var(--success);">0</span>
+          </div>
+          <div class="metric-card">
+            <span class="metric-title">Visitas Atendidas</span>
+            <span class="metric-value" id="cliTotalVisitasAtendidas">0</span>
+          </div>
+        </div>
+
+        <div class="clientes-controls">
+          <div class="clientes-search-wrap">
+            <input type="search" id="clientesBuscarInput" class="form-input" placeholder="Buscar por nombre o teléfono..." aria-label="Buscar cliente por nombre o teléfono">
+          </div>
+          <div class="clientes-filtros-row">
+            <div class="clientes-filter-pills" id="clientesFiltroTipo" role="group" aria-label="Filtrar clientes">
+              <button type="button" class="nav-btn active" data-filtro="todos">Todos</button>
+              <button type="button" class="nav-btn" data-filtro="fieles">★ Fidelizados</button>
+              <button type="button" class="nav-btn" data-filtro="sugeridos">Recurrentes</button>
+              <button type="button" class="nav-btn" data-filtro="ocasionales">Ocasionales</button>
+            </div>
+            <select id="clientesOrdenSelect" class="form-select agenda-filter-select" aria-label="Ordenar clientes">
+              <option value="ultima" selected>Última visita</option>
+              <option value="visitas">Más visitas</option>
+              <option value="nombre">Nombre (A-Z)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="clientesLista" class="clientes-lista">
+          <!-- Inyectado dinámicamente por barbero.js -->
+        </div>
+
+        <div id="clientesVacioMsg" class="solicitudes-vacio" style="display: none; margin-top: 14px;">
+          No se encontraron clientes con ese criterio.
+        </div>
+      </section>
+    </div>
+
+    <!-- PESTAÑA 3: GANANCIAS -->
     <div id="tabGanancias" class="barbero-tab-panel" hidden>
       <section class="booking-panel" style="margin-top: 8px;">
         <div class="section-header" style="margin-top: 0;">
@@ -666,6 +722,15 @@
         <line x1="3" y1="10" x2="21" y2="10"/>
       </svg>
       <span>Agenda</span>
+    </button>
+    <button type="button" class="barbero-bottom-item" data-tab="clientes" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+        <circle cx="9" cy="7" r="4"/>
+        <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
+        <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+      </svg>
+      <span>Clientes</span>
     </button>
     <button type="button" class="barbero-bottom-item" data-tab="ganancias" role="tab" aria-selected="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
