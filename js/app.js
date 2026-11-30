@@ -493,6 +493,80 @@ function configurarConsultaCita() {
       }
 
       if (reserva.estado === 'confirmado' || reserva.estado === 'pendiente') {
+        const btnCambio = document.createElement('button');
+        btnCambio.type = 'button';
+        btnCambio.className = 'btn-secondary';
+        btnCambio.style.cssText = 'flex: 1; min-width: 165px; color: #f8fafc; border-color: rgba(59, 130, 246, 0.55); background: rgba(29, 78, 216, 0.14);';
+        btnCambio.textContent = '🕒 Pedir cambio de horario';
+        acciones.appendChild(btnCambio);
+
+        const panelCambio = document.createElement('div');
+        panelCambio.className = 'consulta-cambio-panel';
+        panelCambio.hidden = true;
+        panelCambio.innerHTML = `
+          <div class="consulta-cambio-header">
+            <strong>Solicitar cambio de horario</strong>
+            <span>Propón el nuevo día y hora para enviar al barbero por WhatsApp</span>
+          </div>
+          <div class="consulta-cambio-grid">
+            <div>
+              <label class="form-label" style="font-size: 0.78rem;">Nueva fecha</label>
+              <input type="date" class="form-input consulta-cambio-fecha" value="${escaparHTML(reserva.fecha || '')}" min="${escaparHTML(hoyLocalISO())}">
+            </div>
+            <div>
+              <label class="form-label" style="font-size: 0.78rem;">Nueva hora</label>
+              <input type="time" class="form-input consulta-cambio-hora" value="${escaparHTML(String(reserva.hora || '09:00').slice(0, 5))}" step="60">
+            </div>
+          </div>
+          <div style="margin-top: 8px;">
+            <label class="form-label" style="font-size: 0.78rem;">Nota opcional</label>
+            <input type="text" class="form-input consulta-cambio-nota" maxlength="160" placeholder="Ej. Se me presentó un compromiso, ¿podemos moverlo?">
+          </div>
+          <div class="consulta-cambio-actions">
+            <button type="button" class="btn-primary-large consulta-cambio-enviar" style="margin-top: 0; padding: 9px 14px; font-size: 0.86rem;">
+              💬 Solicitar cambio por WhatsApp
+            </button>
+            <button type="button" class="btn-secondary consulta-cambio-cerrar" style="padding: 9px 12px; font-size: 0.84rem;">
+              Cerrar
+            </button>
+          </div>
+        `;
+
+        btnCambio.addEventListener('click', () => {
+          panelCambio.hidden = !panelCambio.hidden;
+          if (!panelCambio.hidden) {
+            panelCambio.querySelector('.consulta-cambio-fecha')?.focus();
+          }
+        });
+
+        panelCambio.querySelector('.consulta-cambio-cerrar')?.addEventListener('click', () => {
+          panelCambio.hidden = true;
+        });
+
+        panelCambio.querySelector('.consulta-cambio-enviar')?.addEventListener('click', () => {
+          const nuevaFecha = String(panelCambio.querySelector('.consulta-cambio-fecha')?.value || '').trim();
+          const nuevaHora = String(panelCambio.querySelector('.consulta-cambio-hora')?.value || '').slice(0, 5);
+          const notaCambio = String(panelCambio.querySelector('.consulta-cambio-nota')?.value || '').trim();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(nuevaFecha) || !/^\d{2}:\d{2}$/.test(nuevaHora)) {
+            alert('Por favor selecciona una nueva fecha y hora válidas.');
+            return;
+          }
+          const waActivo = obtenerWhatsappActivo();
+          const telCliente = consultaTelefono.value.trim();
+          const msgCambio = encodeURIComponent(
+            `Hola ${NEGOCIO_CONFIG.nombre}, solicito un cambio de horario para mi cita:\n` +
+            `✂️ Servicio: ${reserva.servicioNombre}\n` +
+            `📌 Cita actual: ${reserva.fecha} a las ${reserva.hora} hs\n` +
+            `🕒 Nuevo horario solicitado: ${nuevaFecha} a las ${nuevaHora} hs\n` +
+            (notaCambio ? `📝 Nota: ${notaCambio}\n` : '') +
+            `📱 Teléfono: ${telCliente}\n` +
+            (reserva.codigo ? `🔖 Código: ${reserva.codigo}\n` : '') +
+            `¿Me confirmas si hay disponibilidad? ¡Gracias!`
+          );
+          window.open(`${waActivo.whatsappUrl}?text=${msgCambio}`, '_blank', 'noopener,noreferrer');
+          panelCambio.hidden = true;
+        });
+
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'btn-secondary';
@@ -513,9 +587,12 @@ function configurarConsultaCita() {
           }
         });
         acciones.appendChild(btn);
+        card.appendChild(acciones);
+        card.appendChild(panelCambio);
+      } else {
+        card.appendChild(acciones);
       }
 
-      card.appendChild(acciones);
       consultaResultado.appendChild(card);
     });
   };

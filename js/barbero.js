@@ -896,6 +896,7 @@ let solicitudEnEdicion = null;
 
 function abrirModalEditarSolicitud(solicitud) {
   const modal = document.getElementById('modalEditarSolicitud');
+  const tituloEl = document.getElementById('modalEditarSolTitulo');
   const resumenEl = document.getElementById('editSolResumen');
   const idInput = document.getElementById('editSolId');
   const fechaInput = document.getElementById('editSolFecha');
@@ -905,6 +906,11 @@ function abrirModalEditarSolicitud(solicitud) {
   if (!modal || !solicitud) return;
 
   solicitudEnEdicion = solicitud;
+  if (tituloEl) {
+    tituloEl.textContent = solicitud.estado === 'pendiente'
+      ? 'Editar solicitud de turno'
+      : 'Editar horario del turno';
+  }
   if (idInput) idInput.value = String(solicitud.id || '');
   if (resumenEl) {
     resumenEl.textContent = `${solicitud.cliente} · ${solicitud.servicioNombre || 'Servicio'}`;
@@ -964,9 +970,10 @@ function configurarEventosModalEditarSolicitud() {
         return;
       }
       btnPreguntar.disabled = true;
+      const estadoDestino = solicitudEnEdicion.estado === 'confirmado' ? 'confirmado' : 'pendiente';
       try {
         await actualizarReservaAsync(solicitudEnEdicion.id, {
-          estado: 'pendiente',
+          estado: estadoDestino,
           fecha,
           hora,
           duracionMinutos,
@@ -974,7 +981,7 @@ function configurarEventosModalEditarSolicitud() {
         });
         window.open(waConsultarUrl, '_blank', 'noopener,noreferrer');
         cerrarModalEditarSolicitud();
-        mostrarToast('Propuesta guardada y abierta en WhatsApp.', 'info');
+        mostrarToast('Propuesta de horario guardada y abierta en WhatsApp.', 'info');
         await cargarTurnos();
       } catch (err) {
         mostrarToast(err.message, 'error');
@@ -1167,6 +1174,13 @@ function renderizarListaTurnos(turnos) {
     const fechaTag = estadoPanel.alcance === 'todos'
       ? ` · ${formatearEtiquetaFechaSolicitud(t.fecha)}`
       : '';
+    const etiquetasEstado = {
+      completado: 'Completado',
+      confirmado: 'Confirmado',
+      pendiente: 'Pendiente',
+      cancelado: 'Cancelado'
+    };
+    const etiquetaEstado = etiquetasEstado[estadoSeguro] || estadoSeguro;
 
     card.innerHTML = `
       <div class="turno-time">
@@ -1177,7 +1191,7 @@ function renderizarListaTurnos(turnos) {
       <div class="turno-client">
         <div class="turno-client-top">
           <span class="turno-client-name">${esc(t.cliente)}</span>
-          <span class="tag-badge ${estadoSeguro}">${esc(estadoSeguro === 'completado' ? 'Completado' : estadoSeguro)}</span>
+          <span class="tag-badge ${estadoSeguro}">${esc(etiquetaEstado)}</span>
           ${esDomicilio ? '<span class="tag-badge domicilio">🛵 Domicilio</span>' : ''}
         </div>
         <div class="turno-client-contact">
@@ -1194,13 +1208,16 @@ function renderizarListaTurnos(turnos) {
 
       <div class="turno-actions">
         ${estadoSeguro !== 'completado' && estadoSeguro !== 'cancelado' ? `
-          <button type="button" class="nav-btn action-btn action-atendido" data-action="completar" data-id="${idSeguro}" title="Marcar como atendido y sumar a Caja del Día">
-            ✓ Atendido
+          <button type="button" class="nav-btn action-btn action-atendido" data-action="completar" data-id="${idSeguro}" title="Marcar como completado y sumar a Caja del Día">
+            ✓ Completar
+          </button>
+          <button type="button" class="nav-btn action-btn action-editar" data-action="editar-horario" data-id="${idSeguro}" title="Editar fecha, hora o duración de la cita">
+            🕒 Editar horario
           </button>
         ` : ''}
 
         ${estadoSeguro === 'completado' ? `
-          <button type="button" class="nav-btn action-btn action-pendiente" data-action="pendiente" data-id="${idSeguro}" title="Volver a estado no completado">
+          <button type="button" class="nav-btn action-btn action-pendiente" data-action="pendiente" data-id="${idSeguro}" title="Revertir a estado no completado">
             ↺ No completado
           </button>
         ` : ''}
@@ -1230,24 +1247,33 @@ function renderizarListaTurnos(turnos) {
     const btnComp = card.querySelector('[data-action="completar"]');
     if (btnComp) {
       btnComp.addEventListener('click', async () => {
+        btnComp.disabled = true;
         try {
           await actualizarEstadoReservaAsync(t.id, 'completado');
           mostrarToast(`Turno de ${t.cliente} marcado como completado.`, 'success');
           await cargarTurnos();
         } catch (err) {
+          btnComp.disabled = false;
           mostrarToast(err.message, 'error');
         }
       });
     }
 
+    const btnEditarHorario = card.querySelector('[data-action="editar-horario"]');
+    if (btnEditarHorario) {
+      btnEditarHorario.addEventListener('click', () => abrirModalEditarSolicitud(t));
+    }
+
     const btnPend = card.querySelector('[data-action="pendiente"]');
     if (btnPend) {
       btnPend.addEventListener('click', async () => {
+        btnPend.disabled = true;
         try {
           await actualizarEstadoReservaAsync(t.id, 'confirmado');
-          mostrarToast(`Turno de ${t.cliente} pasado a no completado.`, 'info');
+          mostrarToast(`Turno de ${t.cliente} marcado como no completado.`, 'info');
           await cargarTurnos();
         } catch (err) {
+          btnPend.disabled = false;
           mostrarToast(err.message, 'error');
         }
       });
@@ -2111,7 +2137,7 @@ function renderizarGanancias() {
   if (elDom) elDom.textContent = formatearCOP(totalDomicilios);
   if (elProy) elProy.textContent = formatearCOP(proyeccion);
 
-  renderizarGraficoGanancias(atendidos, estadoPanel.periodoGanancias, desde, hasta);
+  renderizarGraficoGanancias(atendidos, confirmados, estadoPanel.periodoGanancias, desde, hasta);
 
   const desgloseEl = document.getElementById('gananciasDesglose');
   if (desgloseEl) {
@@ -2179,27 +2205,45 @@ function formatearCortoCOP(valor) {
   return `$${Math.round(num)}`;
 }
 
-function construirSerieGanancias(atendidos, periodo, desde, hasta) {
+function construirSerieGanancias(atendidos, confirmados, periodo, desde, hasta) {
   const monto = (r) => (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0);
+  const listaConf = Array.isArray(confirmados) ? confirmados : [];
+  const hoy = hoyLocalISO();
 
   if (periodo === 'dia' || periodo === 'hoy') {
     const franjas = [
-      { label: '09h', detalle: '09:00 – 11:00', min: 0, max: 11, total: 0, cantidad: 0 },
-      { label: '11h', detalle: '11:00 – 13:00', min: 11, max: 13, total: 0, cantidad: 0 },
-      { label: '13h', detalle: '13:00 – 15:00', min: 13, max: 15, total: 0, cantidad: 0 },
-      { label: '15h', detalle: '15:00 – 17:00', min: 15, max: 17, total: 0, cantidad: 0 },
-      { label: '17h', detalle: '17:00 – 19:00', min: 17, max: 19, total: 0, cantidad: 0 },
-      { label: '19h', detalle: '19:00 – 21:00', min: 19, max: 25, total: 0, cantidad: 0 }
+      { label: '09h', detalle: '09:00 – 11:00', min: 0, max: 11, total: 0, cantidad: 0, proyeccion: 0, cantidadProy: 0 },
+      { label: '11h', detalle: '11:00 – 13:00', min: 11, max: 13, total: 0, cantidad: 0, proyeccion: 0, cantidadProy: 0 },
+      { label: '13h', detalle: '13:00 – 15:00', min: 13, max: 15, total: 0, cantidad: 0, proyeccion: 0, cantidadProy: 0 },
+      { label: '15h', detalle: '15:00 – 17:00', min: 15, max: 17, total: 0, cantidad: 0, proyeccion: 0, cantidadProy: 0 },
+      { label: '17h', detalle: '17:00 – 19:00', min: 17, max: 19, total: 0, cantidad: 0, proyeccion: 0, cantidadProy: 0 },
+      { label: '19h', detalle: '19:00 – 21:00', min: 19, max: 25, total: 0, cantidad: 0, proyeccion: 0, cantidadProy: 0 }
     ];
-    atendidos.forEach((r) => {
+    const ubicarFranja = (r) => {
       const hh = parseInt(String(r.hora || '09:00').split(':')[0], 10);
       const hora = Number.isFinite(hh) ? hh : 9;
-      const bucket = franjas.find((f) => hora >= f.min && hora < f.max) || franjas[franjas.length - 1];
+      return franjas.find((f) => hora >= f.min && hora < f.max) || franjas[franjas.length - 1];
+    };
+    atendidos.forEach((r) => {
+      const bucket = ubicarFranja(r);
       bucket.total += monto(r);
       bucket.cantidad += 1;
     });
-    const etiquetaDia = desde === hoyLocalISO() ? 'Hoy' : `${formatearCortaISO(desde)}/${desde.slice(0, 4)}`;
-    return { subtitulo: `${etiquetaDia} · por franja horaria (09:00–20:00)`, puntos: franjas };
+    listaConf.forEach((r) => {
+      const bucket = ubicarFranja(r);
+      bucket.proyeccion += monto(r);
+      bucket.cantidadProy += 1;
+    });
+    let idxActual = franjas.length - 1;
+    if (desde > hoy) {
+      idxActual = 0;
+    } else if (desde === hoy) {
+      const horaAhora = new Date().getHours();
+      const idx = franjas.findIndex((f) => horaAhora >= f.min && horaAhora < f.max);
+      idxActual = idx >= 0 ? idx : franjas.length - 1;
+    }
+    const etiquetaDia = desde === hoy ? 'Hoy' : `${formatearCortaISO(desde)}/${desde.slice(0, 4)}`;
+    return { subtitulo: `${etiquetaDia} · por franja horaria (09:00–20:00)`, puntos: franjas, idxActual };
   }
 
   if (periodo === 'semana') {
@@ -2211,7 +2255,9 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
         label: nombre,
         detalle: `${nombre} ${iso.slice(8, 10)}/${iso.slice(5, 7)}`,
         total: 0,
-        cantidad: 0
+        cantidad: 0,
+        proyeccion: 0,
+        cantidadProy: 0
       };
     });
     const mapa = new Map(puntos.map((p) => [p.iso, p]));
@@ -2222,7 +2268,20 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
         p.cantidad += 1;
       }
     });
-    return { subtitulo: `Semana ${formatearCortaISO(desde)} – ${formatearCortaISO(hasta)} · Lunes a Domingo`, puntos };
+    listaConf.forEach((r) => {
+      const p = mapa.get(r.fecha);
+      if (p) {
+        p.proyeccion += monto(r);
+        p.cantidadProy += 1;
+      }
+    });
+    let idxActual = puntos.length - 1;
+    if (desde > hoy) idxActual = 0;
+    else if (hoy >= desde && hoy <= hasta) {
+      const idx = puntos.findIndex((p) => p.iso === hoy);
+      if (idx >= 0) idxActual = idx;
+    }
+    return { subtitulo: `Semana ${formatearCortaISO(desde)} – ${formatearCortaISO(hasta)} · Lunes a Domingo`, puntos, idxActual };
   }
 
   if (periodo === 'mes') {
@@ -2243,7 +2302,9 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
       label: `Sem ${idx + 1}`,
       detalle: `${String(d1).padStart(2, '0')}/${mesStr} – ${String(d2).padStart(2, '0')}/${mesStr}`,
       total: 0,
-      cantidad: 0
+      cantidad: 0,
+      proyeccion: 0,
+      cantidadProy: 0
     }));
     atendidos.forEach((r) => {
       const dia = parseInt(String(r.fecha || '').slice(8, 10), 10);
@@ -2253,7 +2314,24 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
         bucket.cantidad += 1;
       }
     });
-    return { subtitulo: `${formatearMesAnioES(`${anioStr}-${mesStr}`)} · por semanas`, puntos };
+    listaConf.forEach((r) => {
+      const dia = parseInt(String(r.fecha || '').slice(8, 10), 10);
+      const bucket = puntos.find((b) => dia >= b.d1 && dia <= b.d2);
+      if (bucket) {
+        bucket.proyeccion += monto(r);
+        bucket.cantidadProy += 1;
+      }
+    });
+    let idxActual = puntos.length - 1;
+    const mesDesde = desde.slice(0, 7);
+    const mesHoy = hoy.slice(0, 7);
+    if (mesDesde > mesHoy) idxActual = 0;
+    else if (mesDesde === mesHoy) {
+      const diaHoy = parseInt(hoy.slice(8, 10), 10);
+      const idx = puntos.findIndex((b) => diaHoy >= b.d1 && diaHoy <= b.d2);
+      if (idx >= 0) idxActual = idx;
+    }
+    return { subtitulo: `${formatearMesAnioES(`${anioStr}-${mesStr}`)} · por semanas`, puntos, idxActual };
   }
 
   // Rango personalizado
@@ -2270,7 +2348,7 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
       d.setDate(dIni.getDate() + i);
       const iso = hoyLocalISO(d);
       const corta = `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-      puntos.push({ iso, label: corta, detalle: corta, total: 0, cantidad: 0 });
+      puntos.push({ iso, label: corta, detalle: corta, total: 0, cantidad: 0, proyeccion: 0, cantidadProy: 0 });
     }
     const mapa = new Map(puntos.map((p) => [p.iso, p]));
     atendidos.forEach((r) => {
@@ -2280,7 +2358,20 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
         p.cantidad += 1;
       }
     });
-    return { subtitulo: `Del ${fInicio} al ${fFin} · por día`, puntos };
+    listaConf.forEach((r) => {
+      const p = mapa.get(r.fecha);
+      if (p) {
+        p.proyeccion += monto(r);
+        p.cantidadProy += 1;
+      }
+    });
+    let idxActual = puntos.length - 1;
+    if (fInicio > hoy) idxActual = 0;
+    else if (hoy >= fInicio && hoy <= fFin) {
+      const idx = puntos.findIndex((p) => p.iso === hoy);
+      if (idx >= 0) idxActual = idx;
+    }
+    return { subtitulo: `Del ${fInicio} al ${fFin} · por día`, puntos, idxActual };
   }
 
   const numTramos = 7;
@@ -2302,7 +2393,9 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
       label: c1,
       detalle: c1 === c2 ? c1 : `${c1} – ${c2}`,
       total: 0,
-      cantidad: 0
+      cantidad: 0,
+      proyeccion: 0,
+      cantidadProy: 0
     });
   }
   atendidos.forEach((r) => {
@@ -2312,7 +2405,20 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
       bucket.cantidad += 1;
     }
   });
-  return { subtitulo: `Del ${fInicio} al ${fFin} · agrupado`, puntos };
+  listaConf.forEach((r) => {
+    const bucket = puntos.find((b) => r.fecha >= b.iso1 && r.fecha <= b.iso2);
+    if (bucket) {
+      bucket.proyeccion += monto(r);
+      bucket.cantidadProy += 1;
+    }
+  });
+  let idxActual = puntos.length - 1;
+  if (fInicio > hoy) idxActual = 0;
+  else if (hoy >= fInicio && hoy <= fFin) {
+    const idx = puntos.findIndex((b) => hoy >= b.iso1 && hoy <= b.iso2);
+    if (idx >= 0) idxActual = idx;
+  }
+  return { subtitulo: `Del ${fInicio} al ${fFin} · agrupado`, puntos, idxActual };
 }
 
 function calcularEscalaRedondaCOP(maxVal) {
@@ -2346,19 +2452,20 @@ function calcularEscalaRedondaCOP(maxVal) {
   return { escalaMax, valores };
 }
 
-function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
+function renderizarGraficoGanancias(atendidos, confirmados, periodo, desde, hasta) {
   const svgHost = document.getElementById('gananciasChartSvgHost');
   const emptyEl = document.getElementById('gananciasChartEmpty');
   const tooltipEl = document.getElementById('gananciasChartTooltip');
   const subtitleEl = document.getElementById('gananciasChartSubtitle');
   if (!svgHost) return;
 
-  const { subtitulo, puntos } = construirSerieGanancias(atendidos, periodo, desde, hasta);
+  const { subtitulo, puntos, idxActual } = construirSerieGanancias(atendidos, confirmados, periodo, desde, hasta);
   if (subtitleEl) subtitleEl.textContent = subtitulo;
   if (tooltipEl) tooltipEl.hidden = true;
 
-  const maxVal = puntos.reduce((m, p) => Math.max(m, p.total), 0);
+  const maxVal = puntos.reduce((m, p) => Math.max(m, p.total + p.proyeccion), 0);
   const tieneDatos = maxVal > 0;
+  const hayProyeccion = puntos.some((p) => p.proyeccion > 0);
   if (emptyEl) emptyEl.hidden = tieneDatos;
 
   const W = 460;
@@ -2383,7 +2490,22 @@ function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
     const ratio = tieneDatos ? Math.max(0, Math.min(1, p.total / escalaMax)) : 0;
     const barH = ratio * chartH;
     const cy = baseY - barH;
-    return { ...p, idx: i, cx, cy, barH, barX: cx - barW / 2, slotX: padL + slotW * i };
+    const totalProy = p.total + p.proyeccion;
+    const ratioProy = tieneDatos ? Math.max(0, Math.min(1, totalProy / escalaMax)) : 0;
+    const barHProy = ratioProy * chartH;
+    const cyProy = baseY - barHProy;
+    return {
+      ...p,
+      idx: i,
+      cx,
+      cy,
+      barH,
+      cyProy,
+      barHProy,
+      totalProy,
+      barX: cx - barW / 2,
+      slotX: padL + slotW * i
+    };
   });
 
   const yTicks = valores.map((val) => ({
@@ -2396,21 +2518,48 @@ function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
     <text class="ganancias-chart-ylabel" x="${padL - 6}" y="${(t.y + 3).toFixed(1)}" text-anchor="end">${esc(t.label)}</text>
   `).join('');
 
-  const linePoints = coords.map((c) => `${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
-  const linePath = coords.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
-  const areaPath = coords.length > 0
-    ? `${linePath} L${coords[coords.length - 1].cx.toFixed(1)},${baseY.toFixed(1)} L${coords[0].cx.toFixed(1)},${baseY.toFixed(1)} Z`
+  // Índice hasta donde llega lo Recaudado (al menos hasta el período actual o el último punto con recaudado)
+  let ultimoRecaudadoIdx = -1;
+  coords.forEach((c, i) => {
+    if (c.total > 0) ultimoRecaudadoIdx = i;
+  });
+  const corteRecaudadoIdx = Math.min(coords.length - 1, Math.max(idxActual ?? 0, ultimoRecaudadoIdx));
+  const coordsRecaudado = coords.slice(0, corteRecaudadoIdx + 1);
+  const linePath = coordsRecaudado.map((c, i) => `${i === 0 ? 'M' : 'L'}${c.cx.toFixed(1)},${c.cy.toFixed(1)}`).join(' ');
+  const areaPath = coordsRecaudado.length > 0
+    ? `${linePath} L${coordsRecaudado[coordsRecaudado.length - 1].cx.toFixed(1)},${baseY.toFixed(1)} L${coordsRecaudado[0].cx.toFixed(1)},${baseY.toFixed(1)} Z`
     : '';
+
+  // Tramo de proyección desde el período actual (o primer punto con proyección si es antes) hacia adelante
+  let projPath = '';
+  if (hayProyeccion && coords.length > 0) {
+    const inicioProj = Math.min(idxActual ?? 0, coords.findIndex((c) => c.proyeccion > 0));
+    const startIdx = inicioProj >= 0 ? inicioProj : 0;
+    const coordsProj = coords.slice(startIdx);
+    if (coordsProj.length >= 2) {
+      projPath = coordsProj.map((c, i) => {
+        const y = i === 0 && c.proyeccion === 0 ? c.cy : c.cyProy;
+        return `${i === 0 ? 'M' : 'L'}${c.cx.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+    }
+  }
 
   const colsSvg = coords.map((c) => {
     const r = c.barH > 4 ? 4 : 0;
     const barPath = c.barH > 0
       ? `M${c.barX.toFixed(1)},${baseY.toFixed(1)} L${c.barX.toFixed(1)},${(c.cy + r).toFixed(1)} Q${c.barX.toFixed(1)},${c.cy.toFixed(1)} ${(c.barX + r).toFixed(1)},${c.cy.toFixed(1)} L${(c.barX + barW - r).toFixed(1)},${c.cy.toFixed(1)} Q${(c.barX + barW).toFixed(1)},${c.cy.toFixed(1)} ${(c.barX + barW).toFixed(1)},${(c.cy + r).toFixed(1)} L${(c.barX + barW).toFixed(1)},${baseY.toFixed(1)} Z`
       : '';
+    const projH = Math.max(0, c.cy - c.cyProy);
+    const projBarPath = c.proyeccion > 0 && projH > 0
+      ? `M${c.barX.toFixed(1)},${c.cy.toFixed(1)} L${c.barX.toFixed(1)},${c.cyProy.toFixed(1)} L${(c.barX + barW).toFixed(1)},${c.cyProy.toFixed(1)} L${(c.barX + barW).toFixed(1)},${c.cy.toFixed(1)} Z`
+      : '';
+    const mostrarDotRec = c.idx <= corteRecaudadoIdx;
     return `
       <g class="ganancias-chart-col" data-idx="${c.idx}">
+        ${projBarPath ? `<path class="ganancias-chart-bar-proj" d="${projBarPath}" fill="url(#ganProjGrad)" stroke="rgba(239, 68, 68, 0.55)" stroke-width="1" stroke-dasharray="3 2" />` : ''}
         ${barPath ? `<path class="ganancias-chart-bar" d="${barPath}" fill="url(#ganBarGrad)" />` : ''}
-        <circle class="ganancias-chart-dot" cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="${tieneDatos ? 3.5 : 2.5}" opacity="${tieneDatos ? 1 : 0.45}" />
+        ${mostrarDotRec ? `<circle class="ganancias-chart-dot" cx="${c.cx.toFixed(1)}" cy="${c.cy.toFixed(1)}" r="${tieneDatos ? 3.5 : 2.5}" opacity="${tieneDatos ? 1 : 0.45}" />` : ''}
+        ${c.proyeccion > 0 ? `<circle class="ganancias-chart-dot-proj" cx="${c.cx.toFixed(1)}" cy="${c.cyProy.toFixed(1)}" r="3.5" />` : ''}
         <text class="ganancias-chart-xlabel" x="${c.cx.toFixed(1)}" y="${H - 6}">${esc(c.label)}</text>
         <rect class="ganancias-chart-hit" x="${c.slotX.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${chartH + padB}" />
       </g>
@@ -2418,20 +2567,25 @@ function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
   }).join('');
 
   svgHost.innerHTML = `
-    <svg class="ganancias-chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras y línea de tendencia de ganancias">
+    <svg class="ganancias-chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de recaudado y proyección de citas confirmadas">
       <defs>
         <linearGradient id="ganBarGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.62" />
-          <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0.16" />
+          <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.68" />
+          <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0.18" />
+        </linearGradient>
+        <linearGradient id="ganProjGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#ef4444" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#dc2626" stop-opacity="0.12" />
         </linearGradient>
         <linearGradient id="ganAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#f8fafc" stop-opacity="0.24" />
+          <stop offset="0%" stop-color="#f8fafc" stop-opacity="0.22" />
           <stop offset="100%" stop-color="#f8fafc" stop-opacity="0.0" />
         </linearGradient>
       </defs>
       ${gridSvg}
       ${tieneDatos && areaPath ? `<path d="${areaPath}" fill="url(#ganAreaGrad)" />` : ''}
-      ${linePoints ? `<path d="${linePath}" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="${tieneDatos ? 1 : 0.35}" />` : ''}
+      ${linePath ? `<path d="${linePath}" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="${tieneDatos ? 1 : 0.35}" />` : ''}
+      ${projPath ? `<path d="${projPath}" fill="none" stroke="#ef4444" stroke-width="2.2" stroke-dasharray="5 4" stroke-linecap="round" stroke-linejoin="round" />` : ''}
       ${colsSvg}
     </svg>
   `;
@@ -2446,7 +2600,10 @@ function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
       col.classList.toggle('is-active', Number(col.dataset.idx) === idx);
     });
     const cortesTxt = p.cantidad === 1 ? '1 corte' : `${p.cantidad} cortes`;
-    tooltipEl.innerHTML = `<strong>${esc(p.detalle)}</strong>${esc(cortesTxt)} · ${esc(formatearCOP(p.total))}`;
+    const proyTxt = p.proyeccion > 0
+      ? ` · Proy: +${formatearCOP(p.proyeccion)} (${p.cantidadProy} conf.)`
+      : '';
+    tooltipEl.innerHTML = `<strong>${esc(p.detalle)}</strong>Recaudado: ${esc(formatearCOP(p.total))} (${esc(cortesTxt)})${esc(proyTxt)}`;
     tooltipEl.hidden = false;
   };
 
