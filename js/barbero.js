@@ -269,7 +269,6 @@ let estadoBarberoDesde = null;
 function actualizarCabeceraBarbero(autenticado) {
   const btnCopiar = document.getElementById('btnCopiarEnlace');
   const btnEstado = document.getElementById('btnEstadoBarbero');
-  const btnHeaderClientes = document.getElementById('btnHeaderClientes');
   const btnHeaderCuenta = document.getElementById('btnHeaderCuenta');
   const bottomNav = document.getElementById('barberoBottomNav');
   if (btnCopiar) {
@@ -277,9 +276,6 @@ function actualizarCabeceraBarbero(autenticado) {
   }
   if (btnEstado) {
     btnEstado.style.display = autenticado ? 'inline-flex' : 'none';
-  }
-  if (btnHeaderClientes) {
-    btnHeaderClientes.style.display = autenticado ? 'inline-flex' : 'none';
   }
   if (btnHeaderCuenta) {
     btnHeaderCuenta.style.display = autenticado ? 'inline-flex' : 'none';
@@ -700,22 +696,6 @@ function configurarEventosAgenda() {
     });
   }
 
-  if (btnCerrarDia) {
-    btnCerrarDia.addEventListener('click', async () => {
-      try {
-        const actualmenteCerrado = btnCerrarDia.dataset.cerrado === '1';
-        const cerrado = await alternarDiaCerradoAsync(estadoPanel.fechaActual, actualmenteCerrado);
-        mostrarToast(
-          cerrado ? `Día ${estadoPanel.fechaActual} cerrado para nuevas citas.` : `Día ${estadoPanel.fechaActual} reabierto.`,
-          'info'
-        );
-        await cargarTurnos();
-      } catch (err) {
-        mostrarToast(err.message, 'error');
-      }
-    });
-  }
-
   // Modal Turno Manual
   const sincronizarLimiteHoraManual = (fecha) => {
     if (!manualHoraInput) return;
@@ -1001,6 +981,9 @@ function mostrarBannerConfirmacionSolicitud({ cliente, telefono, fecha, hora }) 
   if (btnVerFecha) {
     btnVerFecha.addEventListener('click', () => {
       seleccionarFechaAgenda(btnVerFecha.dataset.verFecha);
+      if (typeof window.__activarPestanaBarbero === 'function') {
+        window.__activarPestanaBarbero('agenda');
+      }
       fechaTitulo?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   }
@@ -1022,6 +1005,11 @@ function renderizarSolicitudesPendientes(solicitudes) {
   if (solicitudesBadge) {
     solicitudesBadge.textContent = String(total);
     solicitudesBadge.classList.toggle('is-empty', total === 0);
+  }
+  const bottomBadge = document.getElementById('bottomNavSolicitudesBadge');
+  if (bottomBadge) {
+    bottomBadge.textContent = total > 99 ? '99+' : String(total);
+    bottomBadge.style.display = total > 0 ? 'inline-flex' : 'none';
   }
 
   solicitudesList.innerHTML = '';
@@ -1377,68 +1365,21 @@ function renderizarListaTurnos(turnos) {
   actualizarBarraSeleccion();
 }
 
+const estadoModalBloqueo = {
+  fecha: hoyLocalISO(),
+  disp: { diaCerrado: false, horasBloqueadas: [] },
+  seleccionados: new Set(),
+  ocupado: false
+};
+
 /**
- * Bloqueo rápido: cada franja del día se marca/desmarca como No disponible
+ * Actualiza el resumen de bloqueos de la agenda y sincroniza el modal si está abierto
  */
 function renderizarBloqueos(reservasDia = [], disp = { diaCerrado: false, horasBloqueadas: [] }) {
-  if (!bloqueoGrid) return;
   const fecha = estadoPanel.fechaActual;
   const cfgDia = obtenerHorarioDia(fecha);
-  const cerradoPorHorario = !cfgDia.activo;
-  const diaCerrado = Boolean(disp.diaCerrado) || cerradoPorHorario;
-
-  if (btnCerrarDia) {
-    btnCerrarDia.disabled = cerradoPorHorario;
-    btnCerrarDia.dataset.cerrado = disp.diaCerrado ? '1' : '0';
-    btnCerrarDia.textContent = disp.diaCerrado ? 'Reabrir día' : 'Cerrar día completo';
-    btnCerrarDia.style.color = disp.diaCerrado ? 'var(--success)' : 'var(--danger)';
-    btnCerrarDia.style.borderColor = disp.diaCerrado ? 'var(--success)' : 'rgba(239, 68, 68, 0.35)';
-  }
-  if (bloqueoSubtitulo) {
-    if (cerradoPorHorario) {
-      bloqueoSubtitulo.innerHTML = 'Este día está marcado como <strong>Cerrado</strong> en tu horario semanal (Mi Cuenta).';
-    } else if (disp.diaCerrado) {
-      bloqueoSubtitulo.innerHTML = 'Este día está marcado como <strong>Cerrado</strong>. Los clientes no verán horarios disponibles hasta que lo reabras.';
-    } else {
-      bloqueoSubtitulo.innerHTML = `Horario del día: <strong>${cfgDia.apertura} – ${cfgDia.cierre}</strong>. Toca una hora para marcarla como <strong>No disponible</strong>.`;
-    }
-  }
-  bloqueoGrid.style.opacity = diaCerrado ? '0.45' : '1';
-  bloqueoGrid.style.pointerEvents = diaCerrado ? 'none' : 'auto';
-
-  const ocupadas = new Set(
-    reservasDia
-      .filter(r => r.fecha === fecha && r.estado !== 'cancelado')
-      .map(r => r.hora)
-  );
+  const diaCerrado = Boolean(disp.diaCerrado) || !cfgDia.activo;
   const bloqueadas = new Set(disp.horasBloqueadas || []);
-  bloqueoGrid.textContent = '';
-  const slotsDia = generarSlotsDisponibles(HORARIOS_CONFIG.intervaloMinutos, fecha);
-  slotsDia.forEach(hora => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'slot-btn' + (bloqueadas.has(hora) ? ' bloqueado' : '');
-    btn.textContent = hora;
-    btn.dataset.hora = hora;
-    if (ocupadas.has(hora)) {
-      btn.disabled = true;
-      btn.title = 'Con turno activo';
-    } else {
-      const estaBloqueada = bloqueadas.has(hora);
-      btn.title = estaBloqueada ? 'Bloqueado: clic para liberar' : 'Libre: clic para bloquear';
-      if (estaBloqueada) btn.setAttribute('aria-pressed', 'true');
-      btn.addEventListener('click', async () => {
-        try {
-          const ahoraBloqueada = await alternarBloqueoHoraAsync(fecha, hora, estaBloqueada);
-          mostrarToast(`${hora} ${ahoraBloqueada ? 'bloqueada (No disponible)' : 'liberada'}.`, 'info');
-          await cargarTurnos();
-        } catch (err) {
-          mostrarToast(err.message, 'error');
-        }
-      });
-    }
-    bloqueoGrid.appendChild(btn);
-  });
 
   const resumenCount = document.getElementById('bloqueoResumenCount');
   if (resumenCount) {
@@ -1450,6 +1391,252 @@ function renderizarBloqueos(reservasDia = [], disp = { diaCerrado: false, horasB
       resumenCount.textContent = 'Sin horarios bloqueados este día.';
     }
   }
+
+  const modal = document.getElementById('modalBloqueoHorario');
+  if (modal?.classList.contains('active') && estadoModalBloqueo.fecha === fecha) {
+    estadoModalBloqueo.disp = disp;
+    renderizarContenidoModalBloqueo();
+  }
+}
+
+function obtenerTurnosAfectablesFecha(fecha) {
+  const fechaNorm = normalizarFecha(fecha);
+  return todasReservasCache
+    .filter((r) => normalizarFecha(r.fecha) === fechaNorm && r.estado !== 'cancelado' && r.estado !== 'completado')
+    .sort((a, b) => String(a.hora || '').localeCompare(String(b.hora || '')));
+}
+
+function actualizarBotonCancelarTurnosBloqueo() {
+  const btn = document.getElementById('btnBloqueoCancelarSeleccionados');
+  const chkTodos = document.getElementById('chkBloqueoTodosTurnos');
+  const turnos = obtenerTurnosAfectablesFecha(estadoModalBloqueo.fecha);
+  const validos = new Set(turnos.map((t) => String(t.id)));
+  estadoModalBloqueo.seleccionados.forEach((id) => {
+    if (!validos.has(String(id))) estadoModalBloqueo.seleccionados.delete(id);
+  });
+  const totalSel = estadoModalBloqueo.seleccionados.size;
+  if (btn) {
+    btn.disabled = totalSel === 0 || estadoModalBloqueo.ocupado;
+    btn.textContent = totalSel > 0
+      ? `Cancelar ${totalSel} usuario(s) y bloquear sus horas`
+      : 'Cancelar usuarios seleccionados y bloquear sus horas';
+  }
+  if (chkTodos) {
+    chkTodos.checked = turnos.length > 0 && totalSel === turnos.length;
+    chkTodos.indeterminate = totalSel > 0 && totalSel < turnos.length;
+  }
+}
+
+function renderizarContenidoModalBloqueo() {
+  const modal = document.getElementById('modalBloqueoHorario');
+  if (!modal) return;
+  const fechaInput = document.getElementById('bloqueoModalFecha');
+  const rangoInicio = document.getElementById('bloqueoRangoInicio');
+  const rangoFin = document.getElementById('bloqueoRangoFin');
+  const btnBloquearRango = document.getElementById('btnBloquearRango');
+  const btnLiberarRango = document.getElementById('btnLiberarRango');
+  const turnosCount = document.getElementById('bloqueoModalTurnosCount');
+  const turnosList = document.getElementById('bloqueoModalTurnosList');
+  const turnosActions = document.getElementById('bloqueoTurnosActions');
+  const selectAllWrap = document.getElementById('bloqueoSelectAllWrap');
+
+  const fecha = normalizarFecha(estadoModalBloqueo.fecha);
+  estadoModalBloqueo.fecha = fecha;
+  if (fechaInput && fechaInput.value !== fecha) {
+    fechaInput.value = fecha;
+  }
+
+  const disp = estadoModalBloqueo.disp || { diaCerrado: false, horasBloqueadas: [] };
+  const cfgDia = obtenerHorarioDia(fecha);
+  const cerradoPorHorario = !cfgDia.activo;
+  const diaCerrado = Boolean(disp.diaCerrado) || cerradoPorHorario;
+
+  if (btnCerrarDia) {
+    btnCerrarDia.disabled = cerradoPorHorario || estadoModalBloqueo.ocupado;
+    btnCerrarDia.dataset.cerrado = disp.diaCerrado ? '1' : '0';
+    btnCerrarDia.textContent = disp.diaCerrado ? 'Reabrir día' : 'Cerrar día completo';
+    btnCerrarDia.style.color = disp.diaCerrado ? 'var(--primary)' : 'var(--danger)';
+    btnCerrarDia.style.borderColor = disp.diaCerrado ? 'rgba(59, 130, 246, 0.45)' : 'rgba(239, 68, 68, 0.45)';
+  }
+
+  if (bloqueoSubtitulo) {
+    if (cerradoPorHorario) {
+      bloqueoSubtitulo.innerHTML = 'Este día está marcado como <strong>Cerrado</strong> en tu horario semanal (Mi Cuenta).';
+    } else if (disp.diaCerrado) {
+      bloqueoSubtitulo.innerHTML = 'Este día está marcado como <strong>Cerrado</strong>. Los clientes no verán horarios disponibles hasta que lo reabras.';
+    } else {
+      bloqueoSubtitulo.innerHTML = `Horario del día: <strong>${cfgDia.apertura} – ${cfgDia.cierre}</strong>. Toca una hora para bloquear/liberar o usa el rango.`;
+    }
+  }
+
+  const slotsDia = generarSlotsDisponibles(HORARIOS_CONFIG.intervaloMinutos, fecha);
+  if (rangoInicio && rangoFin) {
+    const prevIni = rangoInicio.value;
+    const prevFin = rangoFin.value;
+    rangoInicio.innerHTML = '';
+    rangoFin.innerHTML = '';
+    slotsDia.forEach((hora) => {
+      const opt1 = document.createElement('option');
+      opt1.value = hora;
+      opt1.textContent = hora;
+      rangoInicio.appendChild(opt1);
+      const opt2 = document.createElement('option');
+      opt2.value = hora;
+      opt2.textContent = hora;
+      rangoFin.appendChild(opt2);
+    });
+    if (slotsDia.length > 0) {
+      rangoInicio.value = slotsDia.includes(prevIni) ? prevIni : slotsDia[0];
+      rangoFin.value = slotsDia.includes(prevFin) ? prevFin : slotsDia[Math.min(2, slotsDia.length - 1)];
+    }
+    rangoInicio.disabled = diaCerrado || slotsDia.length === 0;
+    rangoFin.disabled = diaCerrado || slotsDia.length === 0;
+  }
+  if (btnBloquearRango) btnBloquearRango.disabled = diaCerrado || estadoModalBloqueo.ocupado || slotsDia.length === 0;
+  if (btnLiberarRango) btnLiberarRango.disabled = diaCerrado || estadoModalBloqueo.ocupado || slotsDia.length === 0;
+
+  const turnosFecha = obtenerTurnosAfectablesFecha(fecha);
+  const turnosPorHora = new Map();
+  turnosFecha.forEach((t) => {
+    if (!turnosPorHora.has(t.hora)) turnosPorHora.set(t.hora, []);
+    turnosPorHora.get(t.hora).push(t);
+  });
+
+  if (bloqueoGrid) {
+    bloqueoGrid.style.opacity = diaCerrado ? '0.45' : '1';
+    bloqueoGrid.style.pointerEvents = diaCerrado ? 'none' : 'auto';
+    bloqueoGrid.textContent = '';
+
+    const bloqueadas = new Set(disp.horasBloqueadas || []);
+    if (slotsDia.length === 0) {
+      const vacio = document.createElement('p');
+      vacio.className = 'field-hint';
+      vacio.textContent = 'No hay franjas horarias configuradas para este día.';
+      bloqueoGrid.appendChild(vacio);
+    } else {
+      slotsDia.forEach((hora) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        const turnosHora = turnosPorHora.get(hora) || [];
+        const tieneTurno = turnosHora.length > 0;
+        const estaBloqueada = bloqueadas.has(hora);
+        btn.className = 'slot-btn' + (estaBloqueada ? ' bloqueado' : '') + (tieneTurno ? ' has-turno' : '');
+        btn.textContent = tieneTurno ? `${hora} •` : hora;
+        btn.dataset.hora = hora;
+
+        if (tieneTurno) {
+          const nombres = turnosHora.map((t) => t.cliente).join(', ');
+          btn.title = `Turno de ${nombres}. Toca para seleccionarlo abajo.`;
+          btn.addEventListener('click', () => {
+            turnosHora.forEach((t) => {
+              const id = String(t.id);
+              if (estadoModalBloqueo.seleccionados.has(id)) {
+                estadoModalBloqueo.seleccionados.delete(id);
+              } else {
+                estadoModalBloqueo.seleccionados.add(id);
+              }
+            });
+            renderizarContenidoModalBloqueo();
+          });
+        } else {
+          btn.title = estaBloqueada ? 'Bloqueado: clic para liberar' : 'Libre: clic para bloquear';
+          if (estaBloqueada) btn.setAttribute('aria-pressed', 'true');
+          btn.addEventListener('click', async () => {
+            if (estadoModalBloqueo.ocupado) return;
+            estadoModalBloqueo.ocupado = true;
+            try {
+              const ahoraBloqueada = await alternarBloqueoHoraAsync(fecha, hora, estaBloqueada);
+              mostrarToast(`${hora} ${ahoraBloqueada ? 'bloqueada (No disponible)' : 'liberada'}.`, 'info');
+              await cargarYRenderizarModalBloqueo(fecha);
+              await cargarTurnos();
+            } catch (err) {
+              mostrarToast(err.message, 'error');
+            } finally {
+              estadoModalBloqueo.ocupado = false;
+              actualizarBotonCancelarTurnosBloqueo();
+            }
+          });
+        }
+        bloqueoGrid.appendChild(btn);
+      });
+    }
+  }
+
+  if (turnosCount) {
+    turnosCount.textContent = turnosFecha.length === 1
+      ? '1 turno activo o pendiente este día'
+      : `${turnosFecha.length} turnos activos o pendientes este día`;
+  }
+  if (selectAllWrap) {
+    selectAllWrap.style.display = turnosFecha.length > 0 ? 'inline-flex' : 'none';
+  }
+  if (turnosActions) {
+    turnosActions.style.display = turnosFecha.length > 0 ? 'flex' : 'none';
+  }
+  if (turnosList) {
+    turnosList.innerHTML = '';
+    if (turnosFecha.length === 0) {
+      const msg = document.createElement('p');
+      msg.className = 'field-hint';
+      msg.style.margin = '4px 0 0';
+      msg.textContent = 'No hay usuarios con turnos activos o pendientes en esta fecha.';
+      turnosList.appendChild(msg);
+    } else {
+      turnosFecha.forEach((t) => {
+        const idStr = String(t.id);
+        const marcado = estadoModalBloqueo.seleccionados.has(idStr);
+        const label = document.createElement('label');
+        label.className = 'bloqueo-turno-item' + (marcado ? ' is-selected' : '');
+        const srv = buscarServicioPorId(t.servicioId);
+        const nombreSrv = srv ? srv.nombre : (t.servicioNombre || 'Servicio');
+        const badgeEstado = t.estado === 'pendiente' ? 'Pendiente' : 'Confirmado';
+        label.innerHTML = `
+          <input type="checkbox" class="bloqueo-turno-chk" data-turno-id="${esc(idStr)}" ${marcado ? 'checked' : ''} />
+          <span class="bloqueo-turno-hora">${esc(t.hora)}</span>
+          <span class="bloqueo-turno-info">
+            <strong>${esc(t.cliente || 'Cliente')}</strong>
+            <small>${esc(nombreSrv)} · ${esc(badgeEstado)}</small>
+          </span>
+        `;
+        const chk = label.querySelector('.bloqueo-turno-chk');
+        chk?.addEventListener('change', () => {
+          if (chk.checked) {
+            estadoModalBloqueo.seleccionados.add(idStr);
+          } else {
+            estadoModalBloqueo.seleccionados.delete(idStr);
+          }
+          label.classList.toggle('is-selected', chk.checked);
+          actualizarBotonCancelarTurnosBloqueo();
+        });
+        turnosList.appendChild(label);
+      });
+    }
+  }
+  actualizarBotonCancelarTurnosBloqueo();
+}
+
+async function cargarYRenderizarModalBloqueo(fecha = estadoModalBloqueo.fecha) {
+  const fechaNorm = normalizarFecha(fecha);
+  estadoModalBloqueo.fecha = fechaNorm;
+  try {
+    estadoModalBloqueo.disp = await cargarDisponibilidadFecha(fechaNorm);
+  } catch {
+    estadoModalBloqueo.disp = { diaCerrado: false, horasBloqueadas: [] };
+  }
+  renderizarContenidoModalBloqueo();
+}
+
+async function abrirModalBloqueo(fechaInicial = estadoPanel.fechaActual) {
+  const modal = document.getElementById('modalBloqueoHorario');
+  if (!modal) return;
+  estadoModalBloqueo.seleccionados.clear();
+  modal.classList.add('active');
+  await cargarYRenderizarModalBloqueo(fechaInicial);
+}
+
+function cerrarModalBloqueo() {
+  const modal = document.getElementById('modalBloqueoHorario');
+  if (modal) modal.classList.remove('active');
 }
 
 function poblarSelectServiciosManual() {
@@ -1470,10 +1657,10 @@ function poblarSelectServiciosManual() {
 function configurarPestanasBarbero() {
   const tabsContainer = document.getElementById('barberoBottomNav');
   const tabs = document.querySelectorAll('#barberoBottomNav [data-tab]');
-  const btnHeaderClientes = document.getElementById('btnHeaderClientes');
   const btnHeaderCuenta = document.getElementById('btnHeaderCuenta');
   const paneles = {
     agenda: document.getElementById('tabAgenda'),
+    solicitudes: document.getElementById('tabSolicitudes'),
     clientes: document.getElementById('tabClientes'),
     ganancias: document.getElementById('tabGanancias'),
     servicios: document.getElementById('tabServicios'),
@@ -1487,11 +1674,6 @@ function configurarPestanasBarbero() {
       b.classList.toggle('active', activo);
       b.setAttribute('aria-selected', activo ? 'true' : 'false');
     });
-    if (btnHeaderClientes) {
-      const esClientes = target === 'clientes';
-      btnHeaderClientes.classList.toggle('is-active', esClientes);
-      btnHeaderClientes.setAttribute('aria-pressed', esClientes ? 'true' : 'false');
-    }
     if (btnHeaderCuenta) {
       const esCuenta = target === 'cuenta';
       btnHeaderCuenta.classList.toggle('is-active', esCuenta);
@@ -1525,18 +1707,13 @@ function configurarPestanasBarbero() {
     if (target === 'cuenta') cargarDatosCuentaBarbero();
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  window.__activarPestanaBarbero = activarPestana;
 
   if (tabsContainer) {
     tabsContainer.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-tab]');
       if (!btn) return;
       activarPestana(btn.dataset.tab || 'agenda');
-    });
-  }
-
-  if (btnHeaderClientes) {
-    btnHeaderClientes.addEventListener('click', () => {
-      activarPestana('clientes');
     });
   }
 
@@ -1548,14 +1725,169 @@ function configurarPestanasBarbero() {
 }
 
 function configurarEventosBloqueoColapsable() {
-  const btn = document.getElementById('btnToggleBloqueoPanel');
-  const body = document.getElementById('bloqueoBody');
-  if (!btn || !body) return;
-  btn.addEventListener('click', () => {
-    const expandido = body.hidden;
-    body.hidden = !expandido;
-    btn.setAttribute('aria-expanded', expandido ? 'true' : 'false');
-    btn.textContent = expandido ? '▴ Ocultar bloqueo' : '▾ Bloquear horario';
+  const btnAbrir = document.getElementById('btnToggleBloqueoPanel');
+  const modal = document.getElementById('modalBloqueoHorario');
+  const btnCerrar = document.getElementById('btnCerrarModalBloqueo');
+  const btnAceptar = document.getElementById('btnAceptarModalBloqueo');
+  const fechaInput = document.getElementById('bloqueoModalFecha');
+  const btnHoy = document.getElementById('btnBloqueoModalHoy');
+  const btnBloquearRango = document.getElementById('btnBloquearRango');
+  const btnLiberarRango = document.getElementById('btnLiberarRango');
+  const chkTodos = document.getElementById('chkBloqueoTodosTurnos');
+  const btnCancelarSel = document.getElementById('btnBloqueoCancelarSeleccionados');
+
+  if (btnAbrir) {
+    btnAbrir.addEventListener('click', () => {
+      abrirModalBloqueo(estadoPanel.fechaActual);
+    });
+  }
+  btnCerrar?.addEventListener('click', cerrarModalBloqueo);
+  btnAceptar?.addEventListener('click', cerrarModalBloqueo);
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) cerrarModalBloqueo();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal?.classList.contains('active')) {
+      cerrarModalBloqueo();
+    }
+  });
+
+  fechaInput?.addEventListener('change', async () => {
+    estadoModalBloqueo.seleccionados.clear();
+    await cargarYRenderizarModalBloqueo(fechaInput.value || hoyLocalISO());
+  });
+
+  btnHoy?.addEventListener('click', async () => {
+    estadoModalBloqueo.seleccionados.clear();
+    await cargarYRenderizarModalBloqueo(hoyLocalISO());
+  });
+
+  if (btnCerrarDia) {
+    btnCerrarDia.addEventListener('click', async () => {
+      if (estadoModalBloqueo.ocupado) return;
+      estadoModalBloqueo.ocupado = true;
+      try {
+        const fecha = estadoModalBloqueo.fecha;
+        const actualmenteCerrado = btnCerrarDia.dataset.cerrado === '1';
+        const cerrado = await alternarDiaCerradoAsync(fecha, actualmenteCerrado);
+        mostrarToast(
+          cerrado ? `Día ${fecha} cerrado para nuevas citas.` : `Día ${fecha} reabierto.`,
+          'info'
+        );
+        await cargarYRenderizarModalBloqueo(fecha);
+        await cargarTurnos();
+      } catch (err) {
+        mostrarToast(err.message, 'error');
+      } finally {
+        estadoModalBloqueo.ocupado = false;
+        actualizarBotonCancelarTurnosBloqueo();
+      }
+    });
+  }
+
+  const aplicarRangoBloqueo = async (bloquear) => {
+    if (estadoModalBloqueo.ocupado) return;
+    const inicio = document.getElementById('bloqueoRangoInicio')?.value;
+    const fin = document.getElementById('bloqueoRangoFin')?.value;
+    if (!inicio || !fin) return;
+    const minIni = horaAMinutos(inicio);
+    const minFin = horaAMinutos(fin);
+    const desde = Math.min(minIni, minFin);
+    const hasta = Math.max(minIni, minFin);
+
+    const fecha = estadoModalBloqueo.fecha;
+    const slotsDia = generarSlotsDisponibles(HORARIOS_CONFIG.intervaloMinutos, fecha);
+    const bloqueadas = new Set(estadoModalBloqueo.disp?.horasBloqueadas || []);
+    const ocupadas = new Set(obtenerTurnosAfectablesFecha(fecha).map((t) => t.hora));
+
+    const objetivos = slotsDia.filter((h) => {
+      const m = horaAMinutos(h);
+      if (m < desde || m > hasta) return false;
+      if (ocupadas.has(h)) return false;
+      return bloquear ? !bloqueadas.has(h) : bloqueadas.has(h);
+    });
+
+    if (objetivos.length === 0) {
+      mostrarToast(
+        bloquear
+          ? 'No hay horas libres para bloquear en ese rango (si hay turnos, selecciónalos abajo).'
+          : 'No hay horas bloqueadas para liberar en ese rango.',
+        'info'
+      );
+      return;
+    }
+
+    estadoModalBloqueo.ocupado = true;
+    try {
+      for (const hora of objetivos) {
+        await alternarBloqueoHoraAsync(fecha, hora, !bloquear);
+      }
+      mostrarToast(
+        `${objetivos.length} hora(s) ${bloquear ? 'bloqueada(s)' : 'liberada(s)'} en el rango.`,
+        'info'
+      );
+      await cargarYRenderizarModalBloqueo(fecha);
+      await cargarTurnos();
+    } catch (err) {
+      mostrarToast(err.message, 'error');
+    } finally {
+      estadoModalBloqueo.ocupado = false;
+      actualizarBotonCancelarTurnosBloqueo();
+    }
+  };
+
+  btnBloquearRango?.addEventListener('click', () => aplicarRangoBloqueo(true));
+  btnLiberarRango?.addEventListener('click', () => aplicarRangoBloqueo(false));
+
+  chkTodos?.addEventListener('change', () => {
+    const turnos = obtenerTurnosAfectablesFecha(estadoModalBloqueo.fecha);
+    estadoModalBloqueo.seleccionados.clear();
+    if (chkTodos.checked) {
+      turnos.forEach((t) => estadoModalBloqueo.seleccionados.add(String(t.id)));
+    }
+    renderizarContenidoModalBloqueo();
+  });
+
+  btnCancelarSel?.addEventListener('click', async () => {
+    if (estadoModalBloqueo.ocupado) return;
+    const ids = Array.from(estadoModalBloqueo.seleccionados);
+    if (ids.length === 0) return;
+    const fecha = estadoModalBloqueo.fecha;
+    const turnos = obtenerTurnosAfectablesFecha(fecha).filter((t) => ids.includes(String(t.id)));
+    if (turnos.length === 0) return;
+
+    if (!confirm(`¿Cancelar ${turnos.length} turno(s) seleccionado(s) y bloquear sus horarios en ${fecha}?`)) {
+      return;
+    }
+
+    estadoModalBloqueo.ocupado = true;
+    actualizarBotonCancelarTurnosBloqueo();
+    try {
+      const bloqueadas = new Set(estadoModalBloqueo.disp?.horasBloqueadas || []);
+      const horasPorBloquear = new Set();
+      for (const t of turnos) {
+        await actualizarEstadoReservaAsync(t.id, 'cancelado');
+        if (t.hora && !bloqueadas.has(t.hora)) {
+          horasPorBloquear.add(t.hora);
+        }
+      }
+      for (const hora of horasPorBloquear) {
+        try {
+          await alternarBloqueoHoraAsync(fecha, hora, false);
+        } catch {
+          // Si la hora ya no aplica o está fuera de grilla, continuar
+        }
+      }
+      estadoModalBloqueo.seleccionados.clear();
+      mostrarToast(`${turnos.length} turno(s) cancelado(s) y horario(s) bloqueado(s).`, 'success');
+      await cargarTurnos();
+      await cargarYRenderizarModalBloqueo(fecha);
+    } catch (err) {
+      mostrarToast(err?.message || 'No se pudieron cancelar los turnos seleccionados.', 'error');
+    } finally {
+      estadoModalBloqueo.ocupado = false;
+      actualizarBotonCancelarTurnosBloqueo();
+    }
   });
 }
 

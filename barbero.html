@@ -60,14 +60,6 @@
           Salir
         </button>
         <div class="nav-header-round-actions">
-          <button type="button" id="btnHeaderClientes" class="nav-btn nav-btn-icon nav-btn-round-header nav-btn-round-clientes" style="display: none;" title="Clientes y fidelidad" aria-label="Abrir Clientes y fidelidad" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-              <circle cx="9" cy="7" r="4"/>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-            </svg>
-          </button>
           <button type="button" id="btnHeaderCuenta" class="nav-btn nav-btn-icon nav-btn-round-header nav-btn-round-cuenta" style="display: none;" title="Cuenta y configuración" aria-label="Abrir Cuenta del barbero" aria-pressed="false">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
@@ -266,46 +258,37 @@
       </p>
     </div>
 
-    <!-- Solicitudes de Turno Pendientes (debajo de la agenda) -->
-    <section class="solicitudes-section" id="solicitudesSection">
-      <div class="solicitudes-header">
-        <div class="solicitudes-title-wrap">
-          <h3 class="solicitudes-title">Solicitudes de Turno</h3>
-          <span id="solicitudesBadge" class="solicitudes-badge">0</span>
-        </div>
-      </div>
-      <div id="solicitudConfirmadaBanner" class="solicitud-confirmada-banner" style="display: none;"></div>
-      <div id="solicitudesList" class="solicitudes-list"></div>
-      <div id="solicitudesVacioMsg" class="solicitudes-vacio">
-        No hay solicitudes pendientes por revisar.
-      </div>
-    </section>
-
-    <!-- Bloqueo rápido de horarios (colapsado por defecto) -->
+    <!-- Bloqueo de horarios (abre ventana interactiva) -->
     <section class="booking-panel bloqueo-compacto" id="seccionBloqueo">
       <div class="bloqueo-header">
         <div>
           <h3 class="bloqueo-title">Bloqueo de horarios</h3>
-          <span id="bloqueoResumenCount" class="field-hint">Toca para bloquear horas o cerrar el día.</span>
+          <span id="bloqueoResumenCount" class="field-hint">Toca para bloquear horas, elegir día o gestionar turnos.</span>
         </div>
-        <button type="button" id="btnToggleBloqueoPanel" class="nav-btn" aria-expanded="false" aria-controls="bloqueoBody">
-          ▾ Bloquear horario
+        <button type="button" id="btnToggleBloqueoPanel" class="nav-btn" aria-haspopup="dialog">
+          🔒 Bloquear horario
         </button>
-      </div>
-      <div id="bloqueoBody" hidden style="margin-top: 14px;">
-        <div style="display: flex; justify-content: flex-end; margin-bottom: 10px;">
-          <button type="button" id="btnCerrarDia" class="nav-btn btn-cerrar-dia">
-            Cerrar día completo
-          </button>
-        </div>
-        <p id="bloqueoSubtitulo" class="bloqueo-subtitulo">
-          Toca una hora para marcarla como <strong>No disponible</strong> (almuerzo, diligencia). Vuelve a tocarla para liberarla.
-        </p>
-        <div id="bloqueoGrid" class="slots-container"></div>
       </div>
     </section>
 
     </div><!-- /tabAgenda -->
+
+    <!-- PESTAÑA: SOLICITUDES PENDIENTES -->
+    <div id="tabSolicitudes" class="barbero-tab-panel" hidden>
+      <section class="solicitudes-section" id="solicitudesSection" style="margin-top: 8px;">
+        <div class="solicitudes-header">
+          <div class="solicitudes-title-wrap">
+            <h3 class="solicitudes-title">Solicitudes de Turno</h3>
+            <span id="solicitudesBadge" class="solicitudes-badge">0</span>
+          </div>
+        </div>
+        <div id="solicitudConfirmadaBanner" class="solicitud-confirmada-banner" style="display: none;"></div>
+        <div id="solicitudesList" class="solicitudes-list"></div>
+        <div id="solicitudesVacioMsg" class="solicitudes-vacio">
+          No hay solicitudes pendientes por revisar.
+        </div>
+      </section>
+    </div><!-- /tabSolicitudes -->
 
     <!-- PESTAÑA 2: CLIENTES Y FIDELIDAD -->
     <div id="tabClientes" class="barbero-tab-panel" hidden>
@@ -814,6 +797,78 @@
     </div>
   </div>
 
+  <!-- Modal Bloquear Horario y Gestionar Turnos Afectados -->
+  <div class="modal-overlay" id="modalBloqueoHorario" role="dialog" aria-modal="true" aria-labelledby="modalBloqueoTitulo">
+    <div class="modal-card cuenta-modal-card bloqueo-modal-card">
+      <div class="cuenta-modal-header">
+        <div>
+          <h2 id="modalBloqueoTitulo" style="font-size: 1.25rem; margin-bottom: 2px;">Bloquear horario</h2>
+          <p class="field-hint" style="margin-top: 0;">Escoge el día, las franjas horarias y gestiona los usuarios/turnos afectados.</p>
+        </div>
+        <button type="button" id="btnCerrarModalBloqueo" class="cuenta-modal-close" aria-label="Cerrar ventana" title="Cerrar">✕</button>
+      </div>
+
+      <div class="bloqueo-modal-fecha-row">
+        <label class="bloqueo-modal-fecha-label">
+          <span>Día a gestionar</span>
+          <input type="date" id="bloqueoModalFecha" class="form-input" />
+        </label>
+        <div class="bloqueo-modal-fecha-acciones">
+          <button type="button" id="btnBloqueoModalHoy" class="nav-btn">Hoy</button>
+          <button type="button" id="btnCerrarDia" class="nav-btn btn-cerrar-dia">
+            Cerrar día completo
+          </button>
+        </div>
+      </div>
+
+      <p id="bloqueoSubtitulo" class="bloqueo-subtitulo" style="margin-top: 8px;">
+        Toca una hora para marcarla como <strong>No disponible</strong>.
+      </p>
+
+      <div class="bloqueo-rango-row">
+        <label class="bloqueo-rango-label">
+          <span>Desde</span>
+          <select id="bloqueoRangoInicio" class="form-input"></select>
+        </label>
+        <label class="bloqueo-rango-label">
+          <span>Hasta</span>
+          <select id="bloqueoRangoFin" class="form-input"></select>
+        </label>
+        <div class="bloqueo-rango-botones">
+          <button type="button" id="btnBloquearRango" class="nav-btn btn-bloqueo-rango">Bloquear rango</button>
+          <button type="button" id="btnLiberarRango" class="nav-btn">Liberar rango</button>
+        </div>
+      </div>
+
+      <div id="bloqueoGrid" class="slots-container bloqueo-modal-grid"></div>
+
+      <div id="bloqueoModalTurnosSection" class="bloqueo-turnos-section">
+        <div class="bloqueo-turnos-header">
+          <div>
+            <h4 class="bloqueo-turnos-titulo">Usuarios y turnos en este día</h4>
+            <span id="bloqueoModalTurnosCount" class="field-hint">0 turnos activos o pendientes</span>
+          </div>
+          <label class="bloqueo-select-all" id="bloqueoSelectAllWrap" style="display: none;">
+            <input type="checkbox" id="chkBloqueoTodosTurnos" />
+            <span>Todos</span>
+          </label>
+        </div>
+        <div id="bloqueoModalTurnosList" class="bloqueo-turnos-list"></div>
+        <div class="bloqueo-turnos-actions" id="bloqueoTurnosActions" style="display: none;">
+          <button type="button" id="btnBloqueoCancelarSeleccionados" class="btn-secondary btn-bloqueo-cancelar-turnos">
+            Cancelar usuarios seleccionados y bloquear sus horas
+          </button>
+        </div>
+      </div>
+
+      <div class="cuenta-modal-actions" style="margin-top: 14px;">
+        <button type="button" id="btnAceptarModalBloqueo" class="btn-primary-large">
+          Listo
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Pie de Página -->
   <footer>
     <div class="container">
@@ -831,6 +886,14 @@
         <line x1="3" y1="10" x2="21" y2="10"/>
       </svg>
       <span>Agenda</span>
+    </button>
+    <button type="button" class="barbero-bottom-item" data-tab="solicitudes" role="tab" aria-selected="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+      </svg>
+      <span>Solicitudes</span>
+      <span id="bottomNavSolicitudesBadge" class="bottom-nav-badge" style="display: none;">0</span>
     </button>
     <button type="button" class="barbero-bottom-item" data-tab="clientes" role="tab" aria-selected="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
