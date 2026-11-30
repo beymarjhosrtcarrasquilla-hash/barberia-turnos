@@ -2335,18 +2335,60 @@ footer {
   margin-bottom: 10px;
 }
 
-.domicilio-distancia-row {
+.domicilio-minimapa-wrap {
+  margin-bottom: 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(59, 130, 246, 0.55);
+  background: #0c172a;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.domicilio-minimapa-wrap[hidden] {
+  display: none;
+}
+
+.domicilio-minimapa-wrap .domicilio-map {
+  height: 175px;
+  margin-bottom: 0;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+}
+
+.domicilio-minimapa-resumen {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  background: linear-gradient(90deg, rgba(37, 99, 235, 0.24), rgba(220, 38, 38, 0.14));
+}
+
+.domicilio-minimapa-resumen strong {
+  color: #ffffff;
+}
+
+.domicilio-distancia-resumen {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 6px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(15, 23, 42, 0.72);
   font-size: 0.85rem;
+  color: #f8fafc;
 }
 
-.domicilio-distancia-row input[type="range"] {
-  flex: 1;
-  accent-color: var(--primary);
+.domicilio-distancia-hint {
+  font-size: 0.75rem;
+  color: #cbd5e1;
 }
 
 .domicilio-tarifa-info {
@@ -3856,25 +3898,26 @@ body.has-bottom-nav {
 
 .confirmacion-desplegable {
   margin-top: 14px;
-  padding: 14px;
+  padding: 16px;
   border-radius: var(--radius-md, 12px);
-  border: 1px solid rgba(59, 130, 246, 0.55);
-  background: rgba(30, 58, 138, 0.22);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(59, 130, 246, 0.65);
+  border-top: 3px solid #2563eb;
+  background: #0f1b33;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
 }
 
 .confirmacion-desplegable-titulo {
   margin: 0 0 6px;
-  font-size: 0.94rem;
+  font-size: 0.96rem;
   font-weight: 700;
   color: #ffffff;
 }
 
 .confirmacion-desplegable-detalle {
-  margin: 0 0 12px;
-  font-size: 0.84rem;
-  color: var(--text-muted);
-  line-height: 1.4;
+  margin: 0 0 14px;
+  font-size: 0.86rem;
+  color: #e2e8f0;
+  line-height: 1.45;
 }
 
 .confirmacion-desplegable-acciones {
@@ -3883,16 +3926,23 @@ body.has-bottom-nav {
   gap: 10px;
 }
 
-.confirmacion-btn-revisar,
+.confirmacion-btn-cancelar,
 .confirmacion-btn-guardar {
   flex: 1 1 180px;
   min-height: 44px;
   margin-top: 0;
 }
 
-.confirmacion-btn-revisar.is-confirmed {
-  border-color: var(--primary);
-  background: rgba(37, 99, 235, 0.28);
+.confirmacion-btn-cancelar {
+  border: 1px solid rgba(239, 68, 68, 0.65);
+  background: rgba(220, 38, 38, 0.16);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.confirmacion-btn-cancelar:hover {
+  border-color: #ef4444;
+  background: rgba(220, 38, 38, 0.28);
   color: #ffffff;
 }
 

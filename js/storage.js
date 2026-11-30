@@ -809,6 +809,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     if (lower.includes('violates check constraint') || lower.includes('invalid input syntax')) {
       return 'Alguno de los datos ingresados no tiene el formato esperado. Revísalos e inténtalo de nuevo.';
     }
+    if (lower.includes('para este día') || lower.includes('para este dia') || lower.includes('ya tienes una cita')) {
+      return 'Ya tienes una cita activa y no puedes solicitar otra en este momento. Si deseas cambiarla o cancelarla, usa "¿Ya tienes cita?".';
+    }
     return msg;
   };
 
