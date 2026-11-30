@@ -415,13 +415,10 @@ function configurarConsultaCita() {
   const construirUrlWhatsAppCita = (reserva) => {
     const waActivo = obtenerWhatsappActivo();
     const msg = encodeURIComponent(
-      `Hola! Confirmo/consulto mi turno en ${NEGOCIO_CONFIG.nombre}:\n` +
-      `✂️ Servicio: ${reserva.servicioNombre}\n` +
-      `📅 Fecha y hora: ${reserva.fecha} a las ${reserva.hora} hs\n` +
-      `📍 Modalidad: ${describirModalidad(reserva)}\n` +
-      `💵 Total: ${formatearCOP(reserva.precio)} COP\n` +
-      `📱 Teléfono: ${consultaTelefono.value.trim()}\n` +
-      `¡Gracias!`
+      construirMensajeComprobanteWhatsApp(
+        reserva,
+        `Hola, confirmo/consulto mi turno en ${NEGOCIO_CONFIG.nombre}.`
+      )
     );
     return `${waActivo.whatsappUrl}?text=${msg}`;
   };
@@ -1734,6 +1731,38 @@ function configurarEventosFormulario() {
   });
 }
 
+function describirModalidadCorta(reserva) {
+  if (reserva?.modalidad === 'domicilio') {
+    const dir = String(reserva.domicilioDireccion || '').trim();
+    const recargo = Number(reserva.domicilioRecargo) || 0;
+    const partes = ['A domicilio'];
+    if (dir) partes.push(dir);
+    if (recargo > 0) partes.push(`recargo ${formatearCOP(recargo)}`);
+    return partes.join(' · ');
+  }
+  return 'En barbería';
+}
+
+function construirMensajeComprobanteWhatsApp(
+  reserva,
+  saludo = `Hola, acabo de solicitar un turno en ${NEGOCIO_CONFIG.nombre}.`
+) {
+  const cliente = String(reserva?.cliente || 'Cliente').trim();
+  const servicio = String(reserva?.servicioNombre || 'Servicio').trim();
+  const fecha = String(reserva?.fecha || '').trim();
+  const horaLegible = formatearHoraAMPM(reserva?.hora || '');
+  const fechaHora = fecha && horaLegible ? `${fecha} a las ${horaLegible}` : (fecha || horaLegible);
+  const modalidad = describirModalidadCorta(reserva);
+
+  return [
+    saludo,
+    `Cliente: ${cliente}`,
+    `Servicio: ${servicio}`,
+    `Fecha y hora: ${fechaHora}`,
+    `Modalidad: ${modalidad}`
+  ].join('\n');
+}
+
 /**
  * Despliega el comprobante modal con opciones de compartir y calendario
  */
@@ -1774,19 +1803,8 @@ function mostrarModalConfirmacion(reserva) {
   }
   ticketTotal.textContent = formatearCOP(totalFinal);
 
-  // Enlace a WhatsApp de la Barbería con datos pre-cargados (sin código de reserva)
-  const lineaModalidad = esDomicilio
-    ? `\n📍 Modalidad: A domicilio — ${reserva.domicilioDireccion || 'Cali'} (${formatearCOP(recargo)})`
-    : `\n📍 Modalidad: En barbería (${NEGOCIO_CONFIG.direccion})`;
-  const lineaTel = reserva.telefono ? `\n📱 Teléfono: ${reserva.telefono}` : '';
-  const mensajeWhatsApp = encodeURIComponent(
-    `Hola! Acabo de solicitar un turno en ${NEGOCIO_CONFIG.nombre}:\n` +
-    `👤 Cliente: ${reserva.cliente}${lineaTel}\n` +
-    `✂️ Servicio: ${reserva.servicioNombre}\n` +
-    `📅 Fecha y hora: ${reserva.fecha} a las ${reserva.hora} hs${lineaModalidad}\n` +
-    `💵 Total: ${formatearCOP(totalFinal)}\n` +
-    `Quedo atento a la confirmación. ¡Gracias!`
-  );
+  // Enlace a WhatsApp de la Barbería con datos esenciales (sin teléfono ni texto largo)
+  const mensajeWhatsApp = encodeURIComponent(construirMensajeComprobanteWhatsApp(reserva));
   // WhatsApp del barbero activo (Pruebas Beymar o Producción Frank)
   const waActivo = obtenerWhatsappActivo();
   btnWhatsApp.href = `${waActivo.whatsappUrl}?text=${mensajeWhatsApp}`;
