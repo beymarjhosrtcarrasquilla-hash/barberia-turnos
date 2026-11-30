@@ -454,7 +454,7 @@ function configurarConsultaCita() {
       linkWa.target = '_blank';
       linkWa.rel = 'noopener noreferrer';
       linkWa.className = 'btn-secondary';
-      linkWa.style.cssText = 'display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; color: #25d366; border-color: rgba(37, 211, 102, 0.4); flex: 1; min-width: 180px;';
+      linkWa.style.cssText = 'display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; color: #60a5fa; border-color: rgba(59, 130, 246, 0.45); flex: 1; min-width: 180px;';
       linkWa.textContent = '💬 Enviar / confirmar por WhatsApp';
       acciones.appendChild(linkWa);
 
@@ -1141,8 +1141,8 @@ function cargarLeafletYMapa() {
 
     L.circleMarker([base.lat, base.lng], {
       radius: 8,
-      color: '#d4af37',
-      fillColor: '#d4af37',
+      color: '#2563eb',
+      fillColor: '#2563eb',
       fillOpacity: 0.9
     }).addTo(mapaLeaflet).bindPopup(`<b>Barbería ${NEGOCIO_CONFIG.nombre}</b><br>${NEGOCIO_CONFIG.direccion}`).openPopup();
 

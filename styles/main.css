@@ -10,11 +10,11 @@
   --bg-card-hover: #1a1d24;
   --bg-input: #121317;
   --border-color: rgba(255, 255, 255, 0.07);
-  --border-focus: #c5a059;
+  --border-focus: #3b82f6;
   
-  --primary: #c5a059;
-  --primary-hover: #b38f49;
-  --primary-light: rgba(197, 160, 89, 0.08);
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-light: rgba(59, 130, 246, 0.12);
   --barber-blue: #1d4ed8;
   --barber-blue-dark: #1e40af;
   --barber-blue-glow: rgba(29, 78, 216, 0.28);
@@ -27,12 +27,12 @@
   --text-muted: #8d93a0;
   --text-dim: #585e6c;
   
-  --success: #10b981;
-  --success-bg: rgba(16, 185, 129, 0.08);
+  --success: #60a5fa;
+  --success-bg: rgba(59, 130, 246, 0.12);
   --danger: #ef4444;
   --danger-bg: rgba(239, 68, 68, 0.08);
-  --warning: #eab308;
-  --warning-bg: rgba(234, 179, 8, 0.08);
+  --warning: #f87171;
+  --warning-bg: rgba(239, 68, 68, 0.1);
   
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -52,8 +52,8 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   background-color: var(--bg-dark);
   background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(197, 160, 89, 0.08), transparent 65%),
-    radial-gradient(circle at 85% 28%, rgba(197, 160, 89, 0.035), transparent 45%),
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(29, 78, 216, 0.14), transparent 65%),
+    radial-gradient(circle at 85% 28%, rgba(220, 38, 38, 0.06), transparent 45%),
     radial-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 28px 28px;
   color: var(--text-main);
@@ -143,8 +143,8 @@ a:hover {
   height: 36px;
   padding: 4px;
   border-radius: 10px;
-  background: linear-gradient(145deg, rgba(29, 78, 216, 0.14), rgba(15, 16, 19, 0.92) 55%, rgba(220, 38, 38, 0.14));
-  border: 1px solid rgba(197, 160, 89, 0.42);
+  background: linear-gradient(145deg, rgba(29, 78, 216, 0.18), rgba(15, 16, 19, 0.92) 55%, rgba(220, 38, 38, 0.18));
+  border: 1px solid rgba(248, 250, 252, 0.28);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
   flex-shrink: 0;
   display: block;
@@ -194,9 +194,9 @@ a:hover {
 }
 
 .nav-btn-icon.is-copied {
-  color: var(--success);
-  border-color: rgba(16, 185, 129, 0.45);
-  background: rgba(16, 185, 129, 0.1);
+  color: var(--barber-white);
+  border-color: rgba(59, 130, 246, 0.55);
+  background: rgba(59, 130, 246, 0.18);
 }
 
 .nav-header-round-actions {
@@ -212,28 +212,28 @@ a:hover {
   width: 36px;
   height: 36px;
   border-radius: 999px;
-  border: 1px solid rgba(212, 175, 55, 0.48);
-  background: rgba(212, 175, 55, 0.14);
-  color: var(--primary);
-  box-shadow: 0 2px 10px rgba(212, 175, 55, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.48);
+  background: rgba(59, 130, 246, 0.14);
+  color: #60a5fa;
+  box-shadow: 0 2px 10px rgba(29, 78, 216, 0.18);
 }
 
 .nav-btn-round-header:hover,
 .nav-btn-round-header:focus-visible,
 .nav-btn-round-cuenta:hover,
 .nav-btn-round-cuenta:focus-visible {
-  background: rgba(212, 175, 55, 0.26);
+  background: rgba(59, 130, 246, 0.26);
   border-color: var(--primary);
-  color: var(--primary-hover);
+  color: #ffffff;
   transform: translateY(-1px);
 }
 
 .nav-btn-round-header.is-active,
 .nav-btn-round-cuenta.is-active {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: #0f1013;
-  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35);
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
 }
 
 .nav-badge {
@@ -443,39 +443,39 @@ a:hover {
 }
 
 .social-icon-btn.is-wa {
-  color: #25d366;
-  border-color: rgba(37, 211, 102, 0.3);
-  background: rgba(37, 211, 102, 0.08);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.38);
+  background: rgba(59, 130, 246, 0.1);
 }
 
 .social-icon-btn.is-wa:hover {
-  background: rgba(37, 211, 102, 0.18);
-  border-color: rgba(37, 211, 102, 0.55);
-  color: #4ade80;
+  background: rgba(37, 99, 235, 0.26);
+  border-color: rgba(96, 165, 250, 0.65);
+  color: #ffffff;
 }
 
 .social-icon-btn.is-ig {
-  color: #f472b6;
-  border-color: rgba(244, 114, 182, 0.3);
-  background: rgba(244, 114, 182, 0.08);
+  color: #f87171;
+  border-color: rgba(220, 38, 38, 0.38);
+  background: rgba(220, 38, 38, 0.1);
 }
 
 .social-icon-btn.is-ig:hover {
-  background: rgba(244, 114, 182, 0.18);
-  border-color: rgba(244, 114, 182, 0.55);
-  color: #f9a8d4;
+  background: rgba(220, 38, 38, 0.26);
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #ffffff;
 }
 
 .social-icon-btn.is-maps {
-  color: var(--primary);
-  border-color: rgba(197, 160, 89, 0.32);
-  background: rgba(197, 160, 89, 0.08);
+  color: #f8fafc;
+  border-color: rgba(248, 250, 252, 0.28);
+  background: rgba(248, 250, 252, 0.08);
 }
 
 .social-icon-btn.is-maps:hover {
-  background: rgba(197, 160, 89, 0.18);
-  border-color: rgba(197, 160, 89, 0.55);
-  color: #e5c176;
+  background: rgba(37, 99, 235, 0.24);
+  border-color: rgba(96, 165, 250, 0.6);
+  color: #ffffff;
 }
 
 /* Títulos de Sección */
@@ -523,7 +523,7 @@ a:hover {
 
 .service-card.selected {
   border-color: var(--primary);
-  background: rgba(197, 160, 89, 0.04);
+  background: rgba(59, 130, 246, 0.08);
 }
 
 .service-title {
@@ -759,8 +759,8 @@ a:hover {
 }
 
 .btn-primary-large {
-  background: var(--primary);
-  color: #0f1013;
+  background: #2563eb;
+  color: #ffffff;
   font-weight: 600;
   font-size: 0.95rem;
   padding: 12px 20px;
@@ -776,7 +776,7 @@ a:hover {
 }
 
 .btn-primary-large:hover:not(:disabled) {
-  background: var(--primary-hover);
+  background: #1d4ed8;
 }
 
 .btn-primary-large:disabled {
@@ -865,9 +865,9 @@ a:hover {
 }
 
 .btn-whatsapp {
-  background: #25d366;
-  color: #fff;
-  border: none;
+  background: #2563eb;
+  color: #ffffff;
+  border: 1px solid rgba(248, 250, 252, 0.22);
   padding: 11px 16px;
   min-height: 44px;
   border-radius: var(--radius-sm);
@@ -882,7 +882,7 @@ a:hover {
 }
 
 .btn-whatsapp:hover {
-  background: #1ebe5d;
+  background: #1d4ed8;
 }
 
 .btn-whatsapp svg {
@@ -1212,13 +1212,13 @@ footer {
 .tag-badge.pendiente {
   color: var(--primary);
   background: var(--primary-light);
-  border-color: rgba(197, 160, 89, 0.25);
+  border-color: rgba(59, 130, 246, 0.35);
 }
 
 .tag-badge.completado {
-  color: var(--success);
-  background: var(--success-bg);
-  border-color: rgba(16, 185, 129, 0.25);
+  color: #f8fafc;
+  background: rgba(59, 130, 246, 0.22);
+  border-color: rgba(59, 130, 246, 0.45);
 }
 
 .tag-badge.cancelado {
@@ -1259,15 +1259,15 @@ footer {
 }
 
 .action-atendido {
-  color: var(--success);
-  border-color: rgba(16, 185, 129, 0.45);
-  background: rgba(16, 185, 129, 0.08);
+  color: #f8fafc;
+  border-color: rgba(59, 130, 246, 0.5);
+  background: rgba(59, 130, 246, 0.16);
 }
 
 .action-whatsapp {
-  color: #25d366;
-  border-color: rgba(37, 211, 102, 0.45);
-  background: rgba(37, 211, 102, 0.08);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(59, 130, 246, 0.1);
 }
 
 .action-cancelar {
@@ -1299,7 +1299,7 @@ footer {
 .location-card:hover {
   opacity: 1;
   transform: translateY(-1px);
-  border-color: rgba(197, 160, 89, 0.35);
+  border-color: rgba(59, 130, 246, 0.45);
   background: rgba(21, 23, 28, 0.85);
 }
 
@@ -1307,13 +1307,13 @@ footer {
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  border: 1px solid rgba(197, 160, 89, 0.22);
-  background-color: rgba(197, 160, 89, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background-color: rgba(59, 130, 246, 0.12);
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
   background-size: 8px 8px;
-  color: rgba(197, 160, 89, 0.85);
+  color: #60a5fa;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1384,20 +1384,20 @@ footer {
 }
 
 .btn-hoy.is-today {
-  border-color: rgba(16, 185, 129, 0.45);
-  color: var(--success);
-  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(59, 130, 246, 0.5);
+  color: #60a5fa;
+  background: rgba(59, 130, 246, 0.12);
 }
 
 .btn-hoy.is-not-today {
-  border-color: var(--primary);
-  color: #0f1013;
-  background: var(--primary);
+  border-color: #2563eb;
+  color: #ffffff;
+  background: #2563eb;
 }
 
 .btn-hoy.is-not-today:hover {
   filter: brightness(1.08);
-  color: #0f1013;
+  color: #ffffff;
 }
 
 /* Bloqueo rápido compacto */
@@ -1498,9 +1498,9 @@ footer {
 }
 
 .filtro-pill.active {
-  background: rgba(197, 160, 89, 0.16);
+  background: rgba(59, 130, 246, 0.18);
   border-color: var(--primary);
-  color: var(--primary);
+  color: #ffffff;
   font-weight: 600;
 }
 
@@ -1563,20 +1563,20 @@ footer {
 }
 
 .bulk-btn-success {
-  color: var(--success);
-  border-color: rgba(16, 185, 129, 0.45);
-  background: rgba(16, 185, 129, 0.08);
+  color: #f8fafc;
+  border-color: rgba(59, 130, 246, 0.5);
+  background: rgba(59, 130, 246, 0.16);
 }
 
 .bulk-btn-warn {
-  color: var(--primary);
-  border-color: rgba(197, 160, 89, 0.45);
-  background: rgba(197, 160, 89, 0.08);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.1);
 }
 
 .turno-card.is-selected {
   border-color: var(--primary);
-  box-shadow: 0 0 0 1px rgba(197, 160, 89, 0.35);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.4);
 }
 
 .turno-select-wrap {
@@ -1587,9 +1587,9 @@ footer {
 }
 
 .action-pendiente {
-  color: var(--primary);
-  border-color: rgba(197, 160, 89, 0.45);
-  background: rgba(197, 160, 89, 0.08);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(59, 130, 246, 0.1);
 }
 
 /* ==========================================================================
@@ -1629,9 +1629,9 @@ footer {
   border-radius: 999px;
   font-size: 0.76rem;
   font-weight: 700;
-  background: rgba(245, 158, 11, 0.16);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(220, 38, 38, 0.18);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.45);
 }
 
 .solicitudes-badge.is-empty {
@@ -1661,7 +1661,7 @@ footer {
   padding: 8px 12px;
   background: rgba(255, 255, 255, 0.02);
   border: 1px solid var(--border-color);
-  border-left: 3px solid #f59e0b;
+  border-left: 3px solid var(--barber-red);
   border-radius: var(--radius-sm);
 }
 
@@ -1709,14 +1709,14 @@ footer {
 }
 
 .btn-solicitud-confirmar {
-  color: var(--success);
-  border-color: rgba(16, 185, 129, 0.45);
-  background: rgba(16, 185, 129, 0.1);
+  color: #ffffff;
+  border-color: rgba(59, 130, 246, 0.55);
+  background: rgba(37, 99, 235, 0.25);
   font-weight: 600;
 }
 
 .btn-solicitud-confirmar:hover {
-  background: rgba(16, 185, 129, 0.18);
+  background: rgba(37, 99, 235, 0.4);
 }
 
 .btn-solicitud-rechazar {
@@ -1772,9 +1772,9 @@ footer {
   border-radius: 999px;
   font-size: 0.76rem;
   font-weight: 600;
-  background: rgba(212, 175, 55, 0.14);
-  color: var(--accent-gold, #d4af37);
-  border: 1px solid rgba(212, 175, 55, 0.35);
+  background: rgba(59, 130, 246, 0.14);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.38);
 }
 
 .solicitud-edit-row {
@@ -1826,8 +1826,8 @@ footer {
   padding: 12px 14px;
   margin-bottom: 12px;
   border-radius: var(--radius-sm);
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(16, 185, 129, 0.45);
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.48);
 }
 
 .solicitud-confirmada-texto {
@@ -1899,9 +1899,9 @@ footer {
 }
 
 .ocupado-chip.is-bloqueado {
-  background: rgba(245, 158, 11, 0.12);
-  color: #fcd34d;
-  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(220, 38, 38, 0.16);
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.45);
 }
 
 .disp-tip {
@@ -1920,8 +1920,8 @@ footer {
   position: relative;
   height: 16px;
   border-radius: var(--radius-full);
-  background: rgba(34, 197, 94, 0.18);
-  border: 1px solid rgba(34, 197, 94, 0.35);
+  background: rgba(59, 130, 246, 0.18);
+  border: 1px solid rgba(59, 130, 246, 0.38);
   overflow: hidden;
 }
 
@@ -1947,12 +1947,12 @@ footer {
 }
 
 .timeline-seg.is-bloqueado {
-  background: rgba(245, 158, 11, 0.78);
+  background: rgba(185, 28, 28, 0.85);
 }
 
 .timeline-seg.is-seleccion {
-  background: rgba(212, 175, 55, 0.9);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.65);
+  background: rgba(248, 250, 252, 0.92);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.8);
   z-index: 2;
 }
 
@@ -1986,7 +1986,7 @@ footer {
 }
 
 .legend-dot.is-libre {
-  background: rgba(34, 197, 94, 0.65);
+  background: rgba(59, 130, 246, 0.75);
 }
 
 .legend-dot.is-ocupado {
@@ -1994,11 +1994,11 @@ footer {
 }
 
 .legend-dot.is-bloqueado {
-  background: rgba(245, 158, 11, 0.85);
+  background: rgba(185, 28, 28, 0.9);
 }
 
 .legend-dot.is-seleccion {
-  background: var(--primary);
+  background: #f8fafc;
 }
 
 .timeline-detalle {
@@ -2023,15 +2023,15 @@ footer {
 }
 
 .disponibilidad-consulta-estado.is-ok {
-  background: rgba(34, 197, 94, 0.1);
-  border: 1px solid rgba(34, 197, 94, 0.3);
-  color: #bbf7d0;
+  background: rgba(59, 130, 246, 0.14);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  color: #dbeafe;
 }
 
 .disponibilidad-consulta-estado.is-warn {
-  background: rgba(245, 158, 11, 0.12);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  color: #fde68a;
+  background: rgba(220, 38, 38, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.42);
+  color: #fecaca;
 }
 
 .disponibilidad-detalle-wrap {
@@ -2060,7 +2060,7 @@ footer {
 .btn-toggle-ocupados:focus-visible {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-main);
-  border-color: rgba(212, 175, 55, 0.45);
+  border-color: rgba(59, 130, 246, 0.55);
   outline: none;
 }
 
@@ -2125,17 +2125,17 @@ footer {
 }
 
 .modalidad-btn.active {
-  background: rgba(212, 175, 55, 0.16);
+  background: rgba(59, 130, 246, 0.18);
   border-color: var(--primary);
-  color: var(--text-main);
+  color: #ffffff;
 }
 
 .domicilio-panel {
   margin-bottom: 14px;
   padding: 12px;
   border-radius: var(--radius-md);
-  border: 1px solid rgba(212, 175, 55, 0.32);
-  background: rgba(212, 175, 55, 0.05);
+  border: 1px solid rgba(59, 130, 246, 0.35);
+  background: rgba(59, 130, 246, 0.06);
 }
 
 .domicilio-panel[hidden] {
@@ -2245,8 +2245,8 @@ footer {
   margin-top: 12px;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(212, 175, 55, 0.35);
-  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(59, 130, 246, 0.38);
+  background: rgba(59, 130, 246, 0.1);
   text-align: left;
 }
 
@@ -2273,9 +2273,9 @@ footer {
 }
 
 .ganancias-periodos .nav-btn.active {
-  background: var(--primary);
-  color: #111;
-  border-color: var(--primary);
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #3b82f6;
   font-weight: 600;
 }
 
@@ -2367,8 +2367,8 @@ footer {
   width: 10px;
   height: 10px;
   border-radius: 3px;
-  background: rgba(197, 160, 89, 0.45);
-  border: 1px solid rgba(197, 160, 89, 0.7);
+  background: rgba(59, 130, 246, 0.5);
+  border: 1px solid rgba(96, 165, 250, 0.8);
 }
 
 .ganancias-chart-legend .legend-line {
@@ -2376,7 +2376,7 @@ footer {
   width: 12px;
   height: 2px;
   border-radius: 2px;
-  background: #f0cc7a;
+  background: #f8fafc;
 }
 
 .ganancias-chart-body {
@@ -2427,13 +2427,13 @@ footer {
 
 .ganancias-chart-dot {
   fill: #0f1013;
-  stroke: #f0cc7a;
+  stroke: #f8fafc;
   stroke-width: 2;
   transition: r 0.14s ease, fill 0.14s ease;
 }
 
 .ganancias-chart-col.is-active .ganancias-chart-dot {
-  fill: #f0cc7a;
+  fill: #f8fafc;
   r: 5;
 }
 
@@ -2450,7 +2450,7 @@ footer {
   padding: 6px 10px;
   border-radius: var(--radius-sm);
   background: rgba(15, 16, 19, 0.94);
-  border: 1px solid rgba(197, 160, 89, 0.45);
+  border: 1px solid rgba(59, 130, 246, 0.48);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
   font-size: 0.76rem;
   line-height: 1.35;
@@ -2611,8 +2611,8 @@ body.has-bottom-nav {
 }
 
 .barbero-bottom-item.active {
-  color: var(--primary);
-  background: rgba(212, 175, 55, 0.12);
+  color: #ffffff;
+  background: rgba(37, 99, 235, 0.18);
 }
 
 .barbero-bottom-item.active::before {
@@ -2678,14 +2678,14 @@ body.has-bottom-nav {
 }
 
 .barbero-status-pill.is-activo {
-  border-color: rgba(34, 197, 94, 0.45);
-  background: rgba(34, 197, 94, 0.12);
-  color: #86efac;
+  border-color: rgba(59, 130, 246, 0.52);
+  background: rgba(37, 99, 235, 0.16);
+  color: #dbeafe;
 }
 
 .barbero-status-pill.is-activo .status-dot {
-  background: #22c55e;
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+  background: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.28);
 }
 
 .barbero-status-pill.is-inactivo {
@@ -2704,9 +2704,9 @@ body.has-bottom-nav {
 }
 
 .tag-badge.prioridad {
-  background: rgba(245, 158, 11, 0.16);
-  color: #fcd34d;
-  border: 1px solid rgba(245, 158, 11, 0.4);
+  background: rgba(220, 38, 38, 0.18);
+  color: #fecaca;
+  border: 1px solid rgba(239, 68, 68, 0.45);
 }
 
 /* ==========================================================================
@@ -2875,7 +2875,7 @@ body.has-bottom-nav {
 
 .cuenta-trigger-btn:hover {
   border-color: var(--primary);
-  background: rgba(212, 168, 83, 0.08);
+  background: rgba(59, 130, 246, 0.1);
   transform: translateY(-1px);
 }
 
@@ -3201,9 +3201,9 @@ body.has-bottom-nav {
 .btn-domicilio-mapa {
   padding: 6px 12px;
   font-size: 0.82rem;
-  color: var(--primary);
-  border-color: rgba(212, 175, 55, 0.45);
-  background: rgba(212, 175, 55, 0.1);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(59, 130, 246, 0.12);
 }
 
 .modal-card-mapa {
@@ -3316,9 +3316,9 @@ body.has-bottom-nav {
 }
 
 .clientes-filter-pills .nav-btn.active {
-  background: var(--primary);
-  color: #111;
-  border-color: var(--primary);
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #3b82f6;
   font-weight: 700;
 }
 
@@ -3337,8 +3337,8 @@ body.has-bottom-nav {
 }
 
 .cliente-card.is-fiel {
-  border-color: rgba(212, 175, 55, 0.55);
-  background: rgba(212, 175, 55, 0.06);
+  border-color: rgba(59, 130, 246, 0.55);
+  background: rgba(59, 130, 246, 0.08);
 }
 
 .cliente-card-top {
@@ -3398,15 +3398,15 @@ body.has-bottom-nav {
 }
 
 .cliente-badge-fiel {
-  background: rgba(212, 175, 55, 0.2);
-  color: var(--primary);
-  border: 1px solid rgba(212, 175, 55, 0.45);
+  background: rgba(59, 130, 246, 0.2);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.48);
 }
 
 .cliente-badge-sugerido {
-  background: rgba(34, 197, 94, 0.14);
-  color: var(--success);
-  border: 1px solid rgba(34, 197, 94, 0.35);
+  background: rgba(220, 38, 38, 0.16);
+  color: #fecaca;
+  border: 1px solid rgba(239, 68, 68, 0.4);
 }
 
 .cliente-acciones {
@@ -3423,9 +3423,9 @@ body.has-bottom-nav {
 }
 
 .btn-fidelidad.is-fiel {
-  background: rgba(212, 175, 55, 0.18);
+  background: rgba(37, 99, 235, 0.22);
   border-color: var(--primary);
-  color: var(--primary);
+  color: #ffffff;
 }
 
 .cliente-stats-grid {
@@ -3522,13 +3522,13 @@ body.has-bottom-nav {
 
 .wizard-progress-step.is-active {
   border-color: var(--primary);
-  background: rgba(212, 175, 55, 0.14);
-  color: var(--primary);
+  background: rgba(37, 99, 235, 0.2);
+  color: #ffffff;
 }
 
 .wizard-progress-step.is-done {
-  border-color: rgba(74, 222, 128, 0.35);
-  color: #4ade80;
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #93c5fd;
 }
 
 .wizard-paso {

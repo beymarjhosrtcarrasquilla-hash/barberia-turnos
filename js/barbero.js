@@ -2119,17 +2119,17 @@ function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
     <svg class="ganancias-chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras y línea de tendencia de ganancias">
       <defs>
         <linearGradient id="ganBarGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#c5a059" stop-opacity="0.58" />
-          <stop offset="100%" stop-color="#c5a059" stop-opacity="0.12" />
+          <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.62" />
+          <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0.16" />
         </linearGradient>
         <linearGradient id="ganAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="#f0cc7a" stop-opacity="0.26" />
-          <stop offset="100%" stop-color="#f0cc7a" stop-opacity="0.0" />
+          <stop offset="0%" stop-color="#f8fafc" stop-opacity="0.24" />
+          <stop offset="100%" stop-color="#f8fafc" stop-opacity="0.0" />
         </linearGradient>
       </defs>
       ${gridSvg}
       ${tieneDatos && areaPath ? `<path d="${areaPath}" fill="url(#ganAreaGrad)" />` : ''}
-      ${linePoints ? `<path d="${linePath}" fill="none" stroke="#f0cc7a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="${tieneDatos ? 1 : 0.35}" />` : ''}
+      ${linePoints ? `<path d="${linePath}" fill="none" stroke="#f8fafc" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="${tieneDatos ? 1 : 0.35}" />` : ''}
       ${colsSvg}
     </svg>
   `;
