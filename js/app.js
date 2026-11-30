@@ -447,7 +447,7 @@ function configurarConsultaCita() {
       lista.className = 'consulta-detalle';
       const filas = [
         ['Servicio', reserva.servicioNombre],
-        ['Fecha y hora', `${reserva.fecha} a las ${reserva.hora} h`],
+        ['Fecha y hora', `${reserva.fecha} a las ${formatearHoraAMPM(reserva.hora)}`],
         ['Modalidad', describirModalidad(reserva)],
         ['Total', `${formatearCOP(reserva.precio)} COP`],
         ['Estado', reserva.estado]
@@ -742,6 +742,26 @@ function inicializarSelectorFecha() {
   renderizarSlotsHorarios();
 }
 
+function formatearHoraAMPM(hora24) {
+  const raw = String(hora24 || '').trim();
+  const match = raw.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return raw;
+  let horas = Number(match[1]);
+  const minutos = match[2];
+  if (!Number.isFinite(horas) || horas < 0 || horas > 23) return raw;
+  const periodo = horas >= 12 ? 'PM' : 'AM';
+  horas = horas % 12 || 12;
+  return `${horas}:${minutos} ${periodo}`;
+}
+
+function formatearHoraCortaAMPM(horaEntera) {
+  const h = Number(horaEntera);
+  if (!Number.isFinite(h) || h < 0 || h > 23) return String(horaEntera);
+  const periodo = h >= 12 ? 'p' : 'a';
+  const h12 = h % 12 || 12;
+  return `${h12}${periodo}`;
+}
+
 /**
  * Renderiza los horarios disponibles detectando ocupación en tiempo real
  */
@@ -762,12 +782,12 @@ async function renderizarSlotsHorarios() {
   const horaHint = document.getElementById('horaFlexibleHint');
   if (bloquesLabel) {
     bloquesLabel.textContent = cfgDia.activo
-      ? `Selecciona tu hora de llegada (${cfgDia.apertura} – ${cfgDia.cierre})`
-      : 'Selecciona tu hora de llegada (Día cerrado)';
+      ? `Horarios disponibles (${formatearHoraAMPM(cfgDia.apertura)} – ${formatearHoraAMPM(cfgDia.cierre)})`
+      : 'Horarios disponibles (Día cerrado)';
   }
   if (horaHint) {
     horaHint.textContent = cfgDia.activo
-      ? `Cualquier hora entre ${cfgDia.apertura} y ${cfgDia.cierre} para este día.`
+      ? `Entre ${formatearHoraAMPM(cfgDia.apertura)} y ${formatearHoraAMPM(cfgDia.cierre)} para este día.`
       : 'Este día de la semana no hay atención.';
   }
   if (horaFlexibleInput) {
@@ -830,7 +850,8 @@ async function renderizarSlotsHorarios() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'slot-btn';
-    btn.textContent = hora;
+    btn.dataset.hora = hora;
+    btn.textContent = formatearHoraAMPM(hora);
 
     const slotMinutos = horaAMinutos(hora);
     const tramoCubierto = tramos.find(t => slotMinutos >= t.inicioMin && slotMinutos < t.finMin);
@@ -884,7 +905,7 @@ async function renderizarSlotsHorarios() {
 
   // Autoseleccionar el primer disponible si no hay uno elegido
   if (!estadoReserva.horaSeleccionada && primerDisponible) {
-    const primerBtn = Array.from(slotsContainer.children).find(b => b.textContent === primerDisponible);
+    const primerBtn = Array.from(slotsContainer.children).find(b => b.dataset.hora === primerDisponible);
     if (primerBtn) {
       primerBtn.classList.add('selected');
       estadoReserva.horaSeleccionada = primerDisponible;
@@ -954,7 +975,7 @@ function renderizarLineaJornada(tramos) {
     const clase = t.tipo === 'bloqueado' ? 'is-bloqueado' : 'is-ocupado';
     const prefijoEst = t.esEstimado ? '~' : '';
     const sufijoTipo = t.tipo === 'bloqueado' ? ' · bloqueo' : '';
-    const etiqueta = `${t.hora} – ${t.fin} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo}) · Libre desde ${t.fin}`;
+    const etiqueta = `${formatearHoraAMPM(t.hora)} – ${formatearHoraAMPM(t.fin)} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo}) · Libre desde ${formatearHoraAMPM(t.fin)}`;
     return `<span class="timeline-seg ${clase}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="${escaparHTML(etiqueta)}" data-detalle="${escaparHTML(etiqueta)}" role="button" tabindex="0" aria-label="${escaparHTML(etiqueta)}"></span>`;
   }).join('');
 
@@ -967,7 +988,7 @@ function renderizarLineaJornada(tramos) {
     const right = clampPct(((selFin - minInicio) / totalMin) * 100);
     const width = Math.max(1.5, right - left);
     const finStr = sumarMinutosAHora(horaSel, estadoReserva.duracionSeleccionada);
-    segSeleccion = `<span class="timeline-seg is-seleccion" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="Tu selección: ${escaparHTML(horaSel)} – ${escaparHTML(finStr)} (${estadoReserva.duracionSeleccionada} min)"></span>`;
+    segSeleccion = `<span class="timeline-seg is-seleccion" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%;" title="Tu selección: ${escaparHTML(formatearHoraAMPM(horaSel))} – ${escaparHTML(formatearHoraAMPM(finStr))} (${estadoReserva.duracionSeleccionada} min)"></span>`;
   }
 
   const horaPrimera = Math.ceil(minInicio / 60);
@@ -979,13 +1000,13 @@ function renderizarLineaJornada(tramos) {
     if (pct > 0 && pct < 100) {
       marcasHora.push(`<span class="timeline-hour-mark" style="left:${pct.toFixed(2)}%;" aria-hidden="true"></span>`);
     }
-    const labelH = String(h).padStart(2, '0');
+    const labelH = formatearHoraCortaAMPM(h);
     etiquetasHora.push(`<span style="left:${pct.toFixed(2)}%;">${labelH}</span>`);
   }
 
   return `
     <div class="disponibilidad-timeline-wrap">
-      <div class="disponibilidad-timeline" role="img" aria-label="Línea visual de disponibilidad de ${escaparHTML(aperturaStr)} a ${escaparHTML(cierreStr)}">
+      <div class="disponibilidad-timeline" role="img" aria-label="Línea visual de disponibilidad de ${escaparHTML(formatearHoraAMPM(aperturaStr))} a ${escaparHTML(formatearHoraAMPM(cierreStr))}">
         ${marcasHora.join('')}
         ${segsTramos}
         ${segSeleccion}
@@ -1013,16 +1034,16 @@ function renderizarEstadoHoraConsultada(tramos) {
   if (estadoReserva.horaOcupadaSeleccionada) {
     const h = estadoReserva.horaOcupadaSeleccionada;
     const conflicto = buscarConflictoHorario(h, estadoReserva.duracionSeleccionada, tramos);
-    const libreTxt = conflicto?.libreDesde ? ` Libre desde las <strong>${escaparHTML(conflicto.libreDesde)}</strong>.` : '';
-    return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ <strong>Esta hora ya está ocupada</strong> (${escaparHTML(h)}).${libreTxt}</div>`;
+    const libreTxt = conflicto?.libreDesde ? ` Libre desde las <strong>${escaparHTML(formatearHoraAMPM(conflicto.libreDesde))}</strong>.` : '';
+    return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ <strong>Esta hora ya está ocupada</strong> (${escaparHTML(formatearHoraAMPM(h))}).${libreTxt}</div>`;
   }
   const horaConsultada = estadoReserva.horaSeleccionada || String(horaFlexibleInput?.value || '').slice(0, 5);
   const dur = Number(estadoReserva.duracionSeleccionada) || 30;
   if (!horaConsultada) {
-    return `<div class="disp-tip">Selecciona tu hora de llegada o escribe tu hora flexible entre ${escaparHTML(aperturaStr)} y ${escaparHTML(cierreStr)}.</div>`;
+    return `<div class="disp-tip">Elige una hora entre ${escaparHTML(formatearHoraAMPM(aperturaStr))} y ${escaparHTML(formatearHoraAMPM(cierreStr))}.</div>`;
   }
   if (!esHoraEnHorarioAtencion(horaConsultada, fecha)) {
-    return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ Elige una hora entre ${escaparHTML(aperturaStr)} y ${escaparHTML(cierreStr)} para este día.</div>`;
+    return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ Elige una hora entre ${escaparHTML(formatearHoraAMPM(aperturaStr))} y ${escaparHTML(formatearHoraAMPM(cierreStr))} para este día.</div>`;
   }
 
   const finConsultado = sumarMinutosAHora(horaConsultada, dur);
@@ -1030,12 +1051,12 @@ function renderizarEstadoHoraConsultada(tramos) {
   if (conflicto) {
     const { tramo, libreDesde, tipo } = conflicto;
     if (tipo === 'dentro') {
-      return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ <strong>Esta hora ya está ocupada</strong> (${escaparHTML(tramo.hora)} – ${escaparHTML(tramo.fin)}). Libre desde las <strong>${escaparHTML(libreDesde)}</strong>.</div>`;
+      return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ <strong>Esta hora ya está ocupada</strong> (${escaparHTML(formatearHoraAMPM(tramo.hora))} – ${escaparHTML(formatearHoraAMPM(tramo.fin))}). Libre desde las <strong>${escaparHTML(formatearHoraAMPM(libreDesde))}</strong>.</div>`;
     }
-    return `<div class="disponibilidad-consulta-estado is-warn">⚠️ <strong>${escaparHTML(horaConsultada)} – ${escaparHTML(finConsultado)}</strong> (${dur} min) se cruza con un tramo ocupado (<strong>${escaparHTML(tramo.hora)} – ${escaparHTML(tramo.fin)}</strong>). Barbero libre desde las <strong>${escaparHTML(libreDesde)}</strong>.</div>`;
+    return `<div class="disponibilidad-consulta-estado is-warn">⚠️ <strong>${escaparHTML(formatearHoraAMPM(horaConsultada))} – ${escaparHTML(formatearHoraAMPM(finConsultado))}</strong> (${dur} min) se cruza con un tramo ocupado (<strong>${escaparHTML(formatearHoraAMPM(tramo.hora))} – ${escaparHTML(formatearHoraAMPM(tramo.fin))}</strong>). Barbero libre desde las <strong>${escaparHTML(formatearHoraAMPM(libreDesde))}</strong>.</div>`;
   }
 
-  return `<div class="disponibilidad-consulta-estado is-ok">✅ <strong>${escaparHTML(horaConsultada)} – ${escaparHTML(finConsultado)}</strong> (${dur} min) está disponible.</div>`;
+  return `<div class="disponibilidad-consulta-estado is-ok">✅ <strong>${escaparHTML(formatearHoraAMPM(horaConsultada))} – ${escaparHTML(formatearHoraAMPM(finConsultado))}</strong> (${dur} min) está disponible.</div>`;
 }
 
 function renderizarResumenDisponibilidad() {
@@ -1045,13 +1066,16 @@ function renderizarResumenDisponibilidad() {
     return;
   }
 
+  const cfgDia = obtenerHorarioDia(estadoReserva.fechaSeleccionada);
+  const aperturaAMPM = formatearHoraAMPM(cfgDia.apertura || HORARIOS_CONFIG.apertura);
+  const cierreAMPM = formatearHoraAMPM(cfgDia.cierre || HORARIOS_CONFIG.cierreFlexible || '20:00');
   const tramos = obtenerTramosOcupados();
   const timelineHtml = renderizarLineaJornada(tramos);
   const estadoHtml = renderizarEstadoHoraConsultada(tramos);
 
   if (tramos.length === 0) {
     disponibilidadOcupados.innerHTML = `
-      <span class="disp-estado-libre">✅ Todo el rango (09:00 – 20:00) está libre por ahora. Puedes pedir cualquier hora.</span>
+      <span class="disp-estado-libre">✅ Todo el rango (${escaparHTML(aperturaAMPM)} – ${escaparHTML(cierreAMPM)}) está libre por ahora. Puedes pedir cualquier hora.</span>
       ${timelineHtml}
       ${estadoHtml}
     `;
@@ -1061,7 +1085,7 @@ function renderizarResumenDisponibilidad() {
   const chips = tramos.map((t) => {
     const sufijoTipo = t.tipo === 'bloqueado' ? ' · bloqueo' : '';
     const prefijoEst = t.esEstimado ? '~' : '';
-    return `<span class="ocupado-chip ${t.tipo === 'bloqueado' ? 'is-bloqueado' : ''}">${escaparHTML(t.hora)} – ${escaparHTML(t.fin)} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo}) · Libre desde ${escaparHTML(t.fin)}</span>`;
+    return `<span class="ocupado-chip ${t.tipo === 'bloqueado' ? 'is-bloqueado' : ''}">${escaparHTML(formatearHoraAMPM(t.hora))} – ${escaparHTML(formatearHoraAMPM(t.fin))} (${prefijoEst}${t.duracionMinutos} min${sufijoTipo}) · Libre desde ${escaparHTML(formatearHoraAMPM(t.fin))}</span>`;
   }).join('');
 
   const totalOcupados = tramos.length;
@@ -1431,12 +1455,12 @@ function actualizarResumen() {
   }
 
   if (estadoReserva.horaOcupadaSeleccionada) {
-    summaryHora.textContent = `Hora ocupada (${estadoReserva.horaOcupadaSeleccionada})`;
+    summaryHora.textContent = `Hora ocupada (${formatearHoraAMPM(estadoReserva.horaOcupadaSeleccionada)})`;
     summaryHora.classList.add('is-busy-text');
   } else {
     summaryHora.classList.remove('is-busy-text');
     summaryHora.textContent = estadoReserva.horaSeleccionada
-      ? `${estadoReserva.horaSeleccionada} h · ${estadoReserva.duracionSeleccionada} min`
+      ? `${formatearHoraAMPM(estadoReserva.horaSeleccionada)} · ${estadoReserva.duracionSeleccionada} min`
       : 'Seleccionar horario';
   }
 
@@ -1509,7 +1533,7 @@ function configurarEventosFormulario() {
       }
       const cfgDia = obtenerHorarioDia(estadoReserva.fechaSeleccionada);
       if (!esHoraEnHorarioAtencion(hora, estadoReserva.fechaSeleccionada)) {
-        mostrarToast(`Elige una hora entre ${cfgDia.apertura} y ${cfgDia.cierre} para este día.`, 'error');
+        mostrarToast(`Elige una hora entre ${formatearHoraAMPM(cfgDia.apertura)} y ${formatearHoraAMPM(cfgDia.cierre)} para este día.`, 'error');
         estadoReserva.horaSeleccionada = null;
         estadoReserva.horaOcupadaSeleccionada = null;
         renderizarResumenDisponibilidad();
@@ -1523,7 +1547,7 @@ function configurarEventosFormulario() {
         estadoReserva.horaOcupadaSeleccionada = hora;
         document.querySelectorAll('.slot-btn').forEach(b => {
           b.classList.remove('selected');
-          b.classList.toggle('selected-busy', b.textContent === hora);
+          b.classList.toggle('selected-busy', b.dataset.hora === hora);
         });
         renderizarResumenDisponibilidad();
         actualizarResumen();
@@ -1542,12 +1566,12 @@ function configurarEventosFormulario() {
       }
       document.querySelectorAll('.slot-btn').forEach(b => {
         b.classList.remove('selected-busy');
-        b.classList.toggle('selected', b.textContent === hora && !b.disabled && !b.classList.contains('is-ocupado') && !b.classList.contains('bloqueado'));
+        b.classList.toggle('selected', b.dataset.hora === hora && !b.disabled && !b.classList.contains('is-ocupado') && !b.classList.contains('bloqueado'));
       });
       estadoReserva.horaOcupadaSeleccionada = null;
       estadoReserva.horaSeleccionada = hora;
       if (conflicto && conflicto.tipo === 'cruce') {
-        mostrarToast(`Aviso: tu duración (${estadoReserva.duracionSeleccionada} min) se cruza con ${conflicto.tramo.hora} – ${conflicto.tramo.fin}.`, 'warning');
+        mostrarToast(`Aviso: tu duración (${estadoReserva.duracionSeleccionada} min) se cruza con ${formatearHoraAMPM(conflicto.tramo.hora)} – ${formatearHoraAMPM(conflicto.tramo.fin)}.`, 'warning');
       }
       renderizarResumenDisponibilidad();
       actualizarResumen();
@@ -1737,7 +1761,7 @@ function mostrarModalConfirmacion(reserva) {
 
   ticketCliente.textContent = reserva.cliente;
   ticketServicio.textContent = reserva.servicioNombre;
-  ticketFechaHora.textContent = `${reserva.fecha} a las ${reserva.hora} hs`;
+  ticketFechaHora.textContent = `${reserva.fecha} a las ${formatearHoraAMPM(reserva.hora)}`;
 
   const esDomicilio = reserva.modalidad === 'domicilio';
   const recargo = esDomicilio ? (Number(reserva.domicilioRecargo) || 0) : 0;
