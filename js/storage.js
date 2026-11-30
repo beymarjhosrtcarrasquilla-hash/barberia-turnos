@@ -102,42 +102,105 @@ function humanizarServicioSlug(slug) {
     .join(' ');
 }
 
+export function esCoordenadaBaseBarberia(lat, lng) {
+  const base = NEGOCIO_CONFIG.coordenadasBase;
+  if (!base || !Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  return Math.abs(lat - Number(base.lat)) < 0.00005 && Math.abs(lng - Number(base.lng)) < 0.00005;
+}
+
+export function extraerUbicacionDeNotas(notas) {
+  const match = String(notas || '').match(/\[Ubicación:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\]/i);
+  if (!match) return { domicilioLat: null, domicilioLng: null };
+  const lat = Number(match[1]);
+  const lng = Number(match[2]);
+  const validas = Number.isFinite(lat)
+    && Number.isFinite(lng)
+    && !(lat === 0 && lng === 0)
+    && Math.abs(lat) <= 90
+    && Math.abs(lng) <= 180
+    && !esCoordenadaBaseBarberia(lat, lng);
+  return {
+    domicilioLat: validas ? lat : null,
+    domicilioLng: validas ? lng : null
+  };
+}
+
+export function limpiarUbicacionDeNotas(notas) {
+  return String(notas || '')
+    .replace(/\[Ubicación:\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\]/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function aplicarUbicacionEnNotas(notas, lat, lng) {
+  const limpia = limpiarUbicacionDeNotas(notas);
+  const latNum = Number(lat);
+  const lngNum = Number(lng);
+  const validas = Number.isFinite(latNum)
+    && Number.isFinite(lngNum)
+    && !(latNum === 0 && lngNum === 0)
+    && Math.abs(latNum) <= 90
+    && Math.abs(lngNum) <= 180
+    && !esCoordenadaBaseBarberia(latNum, lngNum);
+  if (!validas) return limpia;
+  const etiqueta = `[Ubicación: ${latNum.toFixed(6)},${lngNum.toFixed(6)}]`;
+  if (!limpia) return etiqueta;
+  const maxLimpia = Math.max(0, 300 - etiqueta.length - 1);
+  const recorte = limpia.length > maxLimpia ? limpia.slice(0, maxLimpia).trim() : limpia;
+  return recorte ? `${recorte} ${etiqueta}` : etiqueta;
+}
+
+function limpiarDireccionDomicilioParaMaps(direccionRaw) {
+  return String(direccionRaw || '')
+    .replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*km(?:\s*[·•\-]\s*\+?\$?[\d.,]+)?\s*\)\s*$/i, '')
+    .trim();
+}
+
 function extraerUbicacionDomicilio(data = {}) {
   const latRaw = data.domicilio_lat ?? data.domicilioLat ?? data.lat;
   const lngRaw = data.domicilio_lng ?? data.domicilioLng ?? data.lng;
   const lat = latRaw !== null && latRaw !== undefined && latRaw !== '' ? Number(latRaw) : NaN;
   const lng = lngRaw !== null && lngRaw !== undefined && lngRaw !== '' ? Number(lngRaw) : NaN;
-  const coordsValidas = Number.isFinite(lat)
+  const coordsDirectasValidas = Number.isFinite(lat)
     && Number.isFinite(lng)
     && !(lat === 0 && lng === 0)
     && Math.abs(lat) <= 90
-    && Math.abs(lng) <= 180;
+    && Math.abs(lng) <= 180
+    && !esCoordenadaBaseBarberia(lat, lng);
+
+  const desdeNotas = !coordsDirectasValidas ? extraerUbicacionDeNotas(data.notas) : null;
+  const domicilioLat = coordsDirectasValidas ? lat : (desdeNotas ? desdeNotas.domicilioLat : null);
+  const domicilioLng = coordsDirectasValidas ? lng : (desdeNotas ? desdeNotas.domicilioLng : null);
+
+  const rawMapsUrl = String(data.domicilio_maps_url || data.domicilioMapsUrl || data.maps_url || data.mapsUrl || '').trim();
+  const esUrlBaseBarberia = rawMapsUrl === NEGOCIO_CONFIG.mapsUrl;
 
   return {
-    domicilioLat: coordsValidas ? lat : null,
-    domicilioLng: coordsValidas ? lng : null,
-    domicilioMapsUrl: String(data.domicilio_maps_url || data.domicilioMapsUrl || data.maps_url || data.mapsUrl || '').trim()
+    domicilioLat,
+    domicilioLng,
+    domicilioMapsUrl: esUrlBaseBarberia ? '' : rawMapsUrl
   };
 }
 
 /**
  * Construye el enlace seguro a Google Maps para una reserva a domicilio.
- * Prioriza enlace Maps explícito, luego coordenadas (lat,lng) y por último dirección escrita en Cali, Colombia.
+ * Prioridad 1: coordenadas exactas del cliente (distintas a la base de la barbería).
+ * Prioridad 2: enlace Maps explícito del cliente o dirección escrita en Cali, Colombia.
  */
 export function construirUrlMapsDomicilio(reserva = {}) {
   if (!reserva || reserva.modalidad !== 'domicilio') return '';
 
   const ubicacion = extraerUbicacionDomicilio(reserva);
+  if (ubicacion.domicilioLat !== null && ubicacion.domicilioLng !== null) {
+    return `https://www.google.com/maps/search/?api=1&query=${ubicacion.domicilioLat},${ubicacion.domicilioLng}`;
+  }
+
   if (/^https?:\/\/(www\.)?(google\.[^/]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(ubicacion.domicilioMapsUrl)) {
     return ubicacion.domicilioMapsUrl;
   }
 
-  if (ubicacion.domicilioLat !== null && ubicacion.domicilioLng !== null) {
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${ubicacion.domicilioLat},${ubicacion.domicilioLng}`)}`;
-  }
-
-  const direccion = String(reserva.domicilioDireccion || reserva.domicilio_direccion || '').trim();
-  if (/^https?:\/\/(www\.)?(google\.[^/]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(direccion)) {
+  const direccion = limpiarDireccionDomicilioParaMaps(reserva.domicilioDireccion || reserva.domicilio_direccion);
+  if (/^https?:\/\/(www\.)?(google\.[^/]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(direccion) && direccion !== NEGOCIO_CONFIG.mapsUrl) {
     return direccion;
   }
 
@@ -1077,7 +1140,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
         modalidad,
         domicilioDireccion: reserva.domicilioDireccion || '',
         domicilioDistanciaKm: Number(reserva.domicilioDistanciaKm) || 0,
-        domicilioRecargo
+        domicilioRecargo,
+        domicilioLat: reserva.domicilioLat ?? null,
+        domicilioLng: reserva.domicilioLng ?? null
       };
     },
 
@@ -2365,6 +2430,8 @@ export function validarReserva(datos, { modoBarbero = false } = {}) {
   let domicilioDireccion = '';
   let domicilioDistanciaKm = 0;
   let domicilioRecargo = 0;
+  let domicilioLat = null;
+  let domicilioLng = null;
   if (modalidad === 'domicilio') {
     domicilioDireccion = sanitizarTexto(datos.domicilioDireccion, 200);
     if (domicilioDireccion.length < 4) {
@@ -2372,6 +2439,12 @@ export function validarReserva(datos, { modoBarbero = false } = {}) {
     }
     domicilioDistanciaKm = Math.max(0, Math.min(30, Math.round((Number(datos.domicilioDistanciaKm) || 0) * 100) / 100));
     domicilioRecargo = calcularRecargoDomicilio(domicilioDistanciaKm);
+    const ubicacionDom = extraerUbicacionDomicilio(datos);
+    domicilioLat = ubicacionDom.domicilioLat;
+    domicilioLng = ubicacionDom.domicilioLng;
+    if (domicilioLat !== null && domicilioLng !== null) {
+      notas = aplicarUbicacionEnNotas(notas, domicilioLat, domicilioLng);
+    }
   }
 
   return {
@@ -2386,7 +2459,9 @@ export function validarReserva(datos, { modoBarbero = false } = {}) {
     modalidad,
     domicilioDireccion,
     domicilioDistanciaKm,
-    domicilioRecargo
+    domicilioRecargo,
+    domicilioLat,
+    domicilioLng
   };
 }
 

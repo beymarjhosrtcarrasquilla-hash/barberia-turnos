@@ -59,6 +59,8 @@ import {
   guardarSesionBarbero,
   inicializarContactoNegocio,
   construirUrlMapsDomicilio,
+  limpiarUbicacionDeNotas,
+  aplicarUbicacionEnNotas,
   inicializarModalSoporte,
   registrarServiceWorkerActualizable
 } from './storage.js';
@@ -923,7 +925,7 @@ function abrirModalEditarSolicitud(solicitud) {
   if (fechaInput) fechaInput.value = normalizarFecha(solicitud.fecha) || hoyLocalISO();
   if (horaInput) horaInput.value = String(solicitud.hora || '09:00').slice(0, 5);
   if (durInput) durInput.value = String(Number(solicitud.duracionMinutos) || 30);
-  if (notasInput) notasInput.value = solicitud.notas || '';
+  if (notasInput) notasInput.value = limpiarUbicacionDeNotas(solicitud.notas || '');
 
   modal.classList.add('active');
   setTimeout(() => fechaInput?.focus(), 60);
@@ -939,7 +941,12 @@ function leerFormularioEditarSolicitud() {
   const fecha = normalizarFecha(document.getElementById('editSolFecha')?.value || '');
   const hora = String(document.getElementById('editSolHora')?.value || '').slice(0, 5);
   const duracionMinutos = Math.max(10, Math.min(180, Number(document.getElementById('editSolDuracion')?.value) || 30));
-  const notas = String(document.getElementById('editSolNotas')?.value || '').trim();
+  const notasRaw = String(document.getElementById('editSolNotas')?.value || '').trim();
+  const notas = solicitudEnEdicion?.modalidad === 'domicilio'
+    && solicitudEnEdicion?.domicilioLat !== null
+    && solicitudEnEdicion?.domicilioLng !== null
+    ? aplicarUbicacionEnNotas(notasRaw, solicitudEnEdicion.domicilioLat, solicitudEnEdicion.domicilioLng)
+    : notasRaw;
   return { fecha, hora, duracionMinutos, notas };
 }
 
@@ -1075,7 +1082,7 @@ function renderizarSolicitudesPendientes(solicitudes) {
           <span>📞 ${esc(s.telefono)}</span>
         </div>
         ${esDomicilio && s.domicilioDireccion ? `<p class="solicitud-nota">📍 ${esc(s.domicilioDireccion)} (${Number(s.domicilioDistanciaKm || 0).toFixed(1)} km · +${esc(formatearCOP(s.domicilioRecargo || 0))})</p>` : ''}
-        ${s.notas ? `<p class="solicitud-nota">${esc(s.notas)}</p>` : ''}
+        ${limpiarUbicacionDeNotas(s.notas) ? `<p class="solicitud-nota">${esc(limpiarUbicacionDeNotas(s.notas))}</p>` : ''}
       </div>
 
       <div class="solicitud-actions">
@@ -1214,7 +1221,7 @@ function renderizarListaTurnos(turnos) {
           <span>${esc(t.telefono)}</span>
         </div>
         ${esDomicilio && t.domicilioDireccion ? `<p class="turno-nota">📍 ${esc(t.domicilioDireccion)} (${Number(t.domicilioDistanciaKm || 0).toFixed(1)} km · +${esc(formatearCOP(t.domicilioRecargo || 0))})</p>` : ''}
-        ${t.notas ? `<p class="turno-nota">${esc(t.notas)}</p>` : ''}
+        ${limpiarUbicacionDeNotas(t.notas) ? `<p class="turno-nota">${esc(limpiarUbicacionDeNotas(t.notas))}</p>` : ''}
       </div>
 
       <div class="turno-service">

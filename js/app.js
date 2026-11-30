@@ -38,7 +38,9 @@ const estadoReserva = {
   modalidad: 'barberia',
   domicilioDireccion: '',
   domicilioDistanciaKm: 0.5,
-  domicilioRecargo: 0
+  domicilioRecargo: 0,
+  domicilioLat: null,
+  domicilioLng: null
 };
 
 // Elementos DOM
@@ -1171,6 +1173,8 @@ function sincronizarMarcadorMapa(mapa, marcadorActual, lat, lng, alArrastrar) {
 function fijarUbicacionDomicilio(lat, lng) {
   const base = NEGOCIO_CONFIG.coordenadasBase || { lat: 3.454597, lng: -76.4882507 };
   ultimaUbicacionPendiente = { lat, lng };
+  estadoReserva.domicilioLat = lat;
+  estadoReserva.domicilioLng = lng;
   marcadorCliente = sincronizarMarcadorMapa(mapaLeaflet, marcadorCliente, lat, lng, fijarUbicacionDomicilio);
   marcadorMiniCliente = sincronizarMarcadorMapa(miniMapaLeaflet, marcadorMiniCliente, lat, lng, fijarUbicacionDomicilio);
   const dist = calcularDistanciaKm(base.lat, base.lng, lat, lng);
@@ -1688,7 +1692,13 @@ function configurarEventosFormulario() {
         notas: datos.notas,
         modalidad: estadoReserva.modalidad,
         domicilioDireccion: datos.domicilioDireccion,
-        domicilioDistanciaKm: estadoReserva.modalidad === 'domicilio' ? estadoReserva.domicilioDistanciaKm : 0
+        domicilioDistanciaKm: estadoReserva.modalidad === 'domicilio' ? estadoReserva.domicilioDistanciaKm : 0,
+        domicilioLat: estadoReserva.modalidad === 'domicilio'
+          ? (estadoReserva.domicilioLat ?? ultimaUbicacionPendiente?.lat ?? null)
+          : null,
+        domicilioLng: estadoReserva.modalidad === 'domicilio'
+          ? (estadoReserva.domicilioLng ?? ultimaUbicacionPendiente?.lng ?? null)
+          : null
       });
 
       // Notificar éxito y abrir modal
@@ -1700,6 +1710,19 @@ function configurarEventosFormulario() {
       bookingForm.reset();
       if (domicilioMiniMapaWrap) domicilioMiniMapaWrap.hidden = true;
       ultimaUbicacionPendiente = null;
+      estadoReserva.domicilioLat = null;
+      estadoReserva.domicilioLng = null;
+      estadoReserva.domicilioDireccion = '';
+      estadoReserva.domicilioDistanciaKm = 0.5;
+      estadoReserva.domicilioRecargo = 0;
+      if (marcadorCliente && mapaLeaflet) {
+        mapaLeaflet.removeLayer(marcadorCliente);
+        marcadorCliente = null;
+      }
+      if (marcadorMiniCliente && miniMapaLeaflet) {
+        miniMapaLeaflet.removeLayer(marcadorMiniCliente);
+        marcadorMiniCliente = null;
+      }
       const fechaRestaurada = obtenerFechaInicialValida();
       estadoReserva.fechaSeleccionada = fechaRestaurada;
       if (fechaInput) fechaInput.value = fechaRestaurada;
