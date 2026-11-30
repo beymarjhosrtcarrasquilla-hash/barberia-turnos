@@ -36,10 +36,10 @@ export const NEGOCIO_CONFIG = Object.freeze({
   coordenadasBase: { lat: 3.454597, lng: -76.4882507 },
   mapsUrl: 'https://maps.app.goo.gl/bCyamJJ8cXh65JNDA',
   urlPublica: 'https://fran-barbe.pages.dev',
-  // Por defecto activo el número de pruebas (Beymar) hasta activar producción (Frank: +57 316 1778220)
-  telefonoVisible: '+57 321 6261452',
-  whatsapp: '573216261452',
-  whatsappUrl: 'https://wa.me/573216261452',
+  // Por defecto activo el número de producción (Frank: +57 316 1778220); pruebas Beymar: +57 321 6261452
+  telefonoVisible: '+57 316 1778220',
+  whatsapp: '573161778220',
+  whatsappUrl: 'https://wa.me/573161778220',
   whatsappProduccion: '573161778220',
   whatsappPruebas: '573216261452',
   instagram: '@frankbarber',
@@ -1113,7 +1113,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
           p_notas: reserva.notas || null,
           p_modalidad: reserva.modalidad === 'domicilio' ? 'domicilio' : 'barberia',
           p_domicilio_direccion: reserva.modalidad === 'domicilio' ? (reserva.domicilioDireccion || null) : null,
-          p_domicilio_distancia_km: reserva.modalidad === 'domicilio' ? (Number(reserva.domicilioDistanciaKm) || 0) : 0
+          p_domicilio_distancia_km: reserva.modalidad === 'domicilio' ? (Number(reserva.domicilioDistanciaKm) || 0) : 0,
+          p_domicilio_lat: reserva.modalidad === 'domicilio' ? (reserva.domicilioLat ?? null) : null,
+          p_domicilio_lng: reserva.modalidad === 'domicilio' ? (reserva.domicilioLng ?? null) : null
         })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo crear la reserva.'));
@@ -1522,7 +1524,10 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     },
 
     async solicitarRestablecimientoPassword(email) {
-      const r = await fetch(`${baseUrl}/auth/v1/recover`, {
+      const redirectTo = typeof window !== 'undefined'
+        ? `${window.location.origin}/barbero`
+        : `${NEGOCIO_CONFIG.urlPublica}/barbero`;
+      const r = await fetch(`${baseUrl}/auth/v1/recover?redirect_to=${encodeURIComponent(redirectTo)}`, {
         method: 'POST',
         headers: buildHeaders(null),
         body: JSON.stringify({ email: String(email || '').trim() })
@@ -1732,7 +1737,7 @@ const whatsappActivoState = {
   whatsappUrl: NEGOCIO_CONFIG.whatsappUrl,
   telefonoVisible: NEGOCIO_CONFIG.telefonoVisible,
   nombre: NEGOCIO_CONFIG.nombre,
-  rolPerfil: 'qa'
+  rolPerfil: 'produccion'
 };
 
 export function obtenerWhatsappActivo() {
@@ -1888,9 +1893,20 @@ function guardarEstadoBarberoLocal(estado) {
   } catch (_) {}
 }
 
+function obtenerClavePorUsuario(baseKey) {
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(STORAGE_KEYS.SUPABASE_SESSION) : null;
+    const sesion = raw ? JSON.parse(raw) : null;
+    const uid = sesion?.user?.id;
+    return uid ? `${baseKey}_${uid}` : baseKey;
+  } catch (_) {
+    return baseKey;
+  }
+}
+
 export function obtenerVentanaColaPrioritaria() {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.COLA_PRIORITARIA) || 'null');
+    const raw = JSON.parse(localStorage.getItem(obtenerClavePorUsuario(STORAGE_KEYS.COLA_PRIORITARIA)) || 'null');
     if (raw && raw.desde) return raw;
   } catch (_) {}
   return null;
@@ -1898,7 +1914,7 @@ export function obtenerVentanaColaPrioritaria() {
 
 export function limpiarColaPrioritaria() {
   try {
-    localStorage.removeItem(STORAGE_KEYS.COLA_PRIORITARIA);
+    localStorage.removeItem(obtenerClavePorUsuario(STORAGE_KEYS.COLA_PRIORITARIA));
   } catch (_) {}
 }
 
@@ -1955,7 +1971,7 @@ export async function cambiarEstadoBarberoAsync(activo) {
     if (desde) {
       try {
         localStorage.setItem(
-          STORAGE_KEYS.COLA_PRIORITARIA,
+          obtenerClavePorUsuario(STORAGE_KEYS.COLA_PRIORITARIA),
           JSON.stringify({ desde, hasta: new Date().toISOString() })
         );
       } catch (_) {}
@@ -1990,7 +2006,7 @@ function normalizarMapaClientesFieles(raw) {
 
 export function obtenerClientesFielesLocal() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.CLIENTES_FIELES);
+    const raw = localStorage.getItem(obtenerClavePorUsuario(STORAGE_KEYS.CLIENTES_FIELES));
     if (!raw) return {};
     return normalizarMapaClientesFieles(JSON.parse(raw));
   } catch (_) {
@@ -2001,7 +2017,7 @@ export function obtenerClientesFielesLocal() {
 function guardarClientesFielesLocal(mapa) {
   const norm = normalizarMapaClientesFieles(mapa);
   try {
-    localStorage.setItem(STORAGE_KEYS.CLIENTES_FIELES, JSON.stringify(norm));
+    localStorage.setItem(obtenerClavePorUsuario(STORAGE_KEYS.CLIENTES_FIELES), JSON.stringify(norm));
   } catch (_) {}
   return norm;
 }
@@ -2059,7 +2075,7 @@ function normalizarMapaClientesManuales(raw) {
 
 export function obtenerClientesManualesLocal() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS.CLIENTES_MANUALES);
+    const raw = localStorage.getItem(obtenerClavePorUsuario(STORAGE_KEYS.CLIENTES_MANUALES));
     if (!raw) return {};
     return normalizarMapaClientesManuales(JSON.parse(raw));
   } catch (_) {
@@ -2070,7 +2086,7 @@ export function obtenerClientesManualesLocal() {
 function guardarClientesManualesLocal(mapa) {
   const norm = normalizarMapaClientesManuales(mapa);
   try {
-    localStorage.setItem(STORAGE_KEYS.CLIENTES_MANUALES, JSON.stringify(norm));
+    localStorage.setItem(obtenerClavePorUsuario(STORAGE_KEYS.CLIENTES_MANUALES), JSON.stringify(norm));
   } catch (_) {}
   return norm;
 }
@@ -2323,6 +2339,39 @@ export async function solicitarRestablecimientoPasswordAsync(email) {
   return adaptador.solicitarRestablecimientoPassword(email);
 }
 
+export async function procesarRecuperacionPasswordHashAsync() {
+  if (!esModoSupabase() || typeof window === 'undefined') return false;
+  const hash = String(window.location.hash || '');
+  if (!hash || !hash.includes('access_token=')) return false;
+  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+  const accessToken = params.get('access_token');
+  const tipo = params.get('type');
+  if (!accessToken || tipo !== 'recovery') return false;
+  try {
+    const r = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/user`, {
+      method: 'GET',
+      headers: {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${accessToken}`
+      }
+    });
+    if (!r.ok) return false;
+    const user = await r.json();
+    const expiresIn = Number(params.get('expires_in')) || 3600;
+    const sesion = {
+      access_token: accessToken,
+      refresh_token: params.get('refresh_token') || '',
+      expires_at: Math.floor(Date.now() / 1000) + expiresIn,
+      user
+    };
+    sessionStorage.setItem(STORAGE_KEYS.SUPABASE_SESSION, JSON.stringify(sesion));
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 export async function alternarBloqueoHoraAsync(fecha, hora, actualmenteBloqueada) {
   if (!esModoSupabase()) return alternarBloqueoHora(fecha, hora);
   if (!RE_FECHA.test(String(fecha)) || !RE_HORA.test(String(hora)) || !generarSlotsDisponibles().includes(hora)) {
@@ -2433,15 +2482,19 @@ export function validarReserva(datos, { modoBarbero = false } = {}) {
   let domicilioLat = null;
   let domicilioLng = null;
   if (modalidad === 'domicilio') {
-    domicilioDireccion = sanitizarTexto(datos.domicilioDireccion, 200);
-    if (domicilioDireccion.length < 4) {
-      throw new Error('Ingresa tu dirección o referencia para el servicio a domicilio.');
-    }
-    domicilioDistanciaKm = Math.max(0, Math.min(30, Math.round((Number(datos.domicilioDistanciaKm) || 0) * 100) / 100));
-    domicilioRecargo = calcularRecargoDomicilio(domicilioDistanciaKm);
     const ubicacionDom = extraerUbicacionDomicilio(datos);
     domicilioLat = ubicacionDom.domicilioLat;
     domicilioLng = ubicacionDom.domicilioLng;
+    domicilioDireccion = sanitizarTexto(datos.domicilioDireccion, 200);
+    if (domicilioDireccion.length < 4) {
+      if (domicilioLat !== null && domicilioLng !== null) {
+        domicilioDireccion = `Ubicación en mapa (${domicilioLat.toFixed(5)}, ${domicilioLng.toFixed(5)})`;
+      } else {
+        throw new Error('Ingresa tu dirección o marca tu ubicación en el mapa para el servicio a domicilio.');
+      }
+    }
+    domicilioDistanciaKm = Math.max(0, Math.min(30, Math.round((Number(datos.domicilioDistanciaKm) || 0) * 100) / 100));
+    domicilioRecargo = calcularRecargoDomicilio(domicilioDistanciaKm);
     if (domicilioLat !== null && domicilioLng !== null) {
       notas = aplicarUbicacionEnNotas(notas, domicilioLat, domicilioLng);
     }

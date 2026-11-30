@@ -26,6 +26,7 @@ import {
   obtenerPerfilBarberoAsync,
   actualizarCuentaBarberoAsync,
   solicitarRestablecimientoPasswordAsync,
+  procesarRecuperacionPasswordHashAsync,
   obtenerWhatsappActivo,
   sincronizarWhatsappActivoAsync,
   cambiarWhatsappActivoAsync,
@@ -153,9 +154,13 @@ const bloqueoSubtitulo = document.getElementById('bloqueoSubtitulo');
 /**
  * Inicialización
  */
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   estadoPanel.fechaActual = hoyLocalISO();
-  verificarAutenticacion();
+  const recuperoSesion = await procesarRecuperacionPasswordHashAsync().catch(() => false);
+  await verificarAutenticacion();
+  if (recuperoSesion) {
+    mostrarToast('Recuperación verificada. Define tu nueva contraseña en Datos y Seguridad.', 'info');
+  }
   configurarEventosAuth();
   configurarPestanasBarbero();
   configurarEventosAgenda();
@@ -771,7 +776,7 @@ async function cargarTurnos() {
     renderizarGanancias();
   }
 
-  // Aplicar filtro de estado
+  // Aplicar filtro de estado o modalidad
   let filtradas = reservasBase;
   if (estadoPanel.filtroEstado === 'activos') {
     filtradas = reservasBase.filter(r => r.estado !== 'completado' && r.estado !== 'cancelado');
@@ -779,6 +784,10 @@ async function cargarTurnos() {
     filtradas = reservasBase.filter(r => r.estado === 'completado');
   } else if (estadoPanel.filtroEstado === 'cancelados') {
     filtradas = reservasBase.filter(r => r.estado === 'cancelado');
+  } else if (estadoPanel.filtroEstado === 'domicilio') {
+    filtradas = reservasBase.filter(r => r.modalidad === 'domicilio');
+  } else if (estadoPanel.filtroEstado === 'sin_domicilio') {
+    filtradas = reservasBase.filter(r => r.modalidad !== 'domicilio');
   }
 
   // Ordenar colocando primero cola prioritaria y luego cronológicamente

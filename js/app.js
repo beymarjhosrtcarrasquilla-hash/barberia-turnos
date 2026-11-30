@@ -5,6 +5,7 @@ import {
   cargarServiciosAsync,
   calcularDistanciaKm,
   calcularRecargoDomicilio,
+  esCoordenadaBaseBarberia,
   generarSlotsDisponibles,
   esHoraEnHorarioAtencion,
   obtenerHorarioDia,
@@ -297,6 +298,7 @@ function configurarWizardPasos() {
     const nombre = nombreInput?.value.trim() || '';
     const telefono = telefonoInput?.value.trim() || '';
     const domicilioDir = domicilioDireccionInput?.value.trim() || '';
+    const ubicacionMapa = obtenerUbicacionMapaDomicilio();
 
     if (!nombre) {
       mostrarToast('Ingresa tu nombre y apellido para continuar.', 'error');
@@ -309,9 +311,15 @@ function configurarWizardPasos() {
       return;
     }
     if (estadoReserva.modalidad === 'domicilio' && domicilioDir.length < 4) {
-      mostrarToast('Ingresa tu dirección o referencia para el domicilio.', 'error');
-      domicilioDireccionInput?.focus();
-      return;
+      if (ubicacionMapa) {
+        const refAuto = `Ubicación en mapa (${ubicacionMapa.lat.toFixed(5)}, ${ubicacionMapa.lng.toFixed(5)})`;
+        if (domicilioDireccionInput) domicilioDireccionInput.value = refAuto;
+        estadoReserva.domicilioDireccion = refAuto;
+      } else {
+        mostrarToast('Ingresa tu dirección o marca tu ubicación en el mapa para el domicilio.', 'error');
+        domicilioDireccionInput?.focus();
+        return;
+      }
     }
     mostrarPasoWizard(4);
   });
@@ -1170,11 +1178,28 @@ function sincronizarMarcadorMapa(mapa, marcadorActual, lat, lng, alArrastrar) {
   return marcador;
 }
 
-function fijarUbicacionDomicilio(lat, lng) {
+function obtenerUbicacionMapaDomicilio() {
+  const lat = Number(estadoReserva.domicilioLat ?? ultimaUbicacionPendiente?.lat);
+  const lng = Number(estadoReserva.domicilioLng ?? ultimaUbicacionPendiente?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  if (esCoordenadaBaseBarberia(lat, lng)) return null;
+  return { lat, lng };
+}
+
+function fijarUbicacionDomicilio(lat, lng, origen = 'mapa') {
   const base = NEGOCIO_CONFIG.coordenadasBase || { lat: 3.454597, lng: -76.4882507 };
   ultimaUbicacionPendiente = { lat, lng };
   estadoReserva.domicilioLat = lat;
   estadoReserva.domicilioLng = lng;
+  if (domicilioDireccionInput) {
+    const actual = domicilioDireccionInput.value.trim();
+    if (!actual || /^Ubicación (GPS|en mapa)\s*\(/i.test(actual)) {
+      const refAuto = `${origen === 'gps' ? 'Ubicación GPS' : 'Ubicación en mapa'} (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+      domicilioDireccionInput.value = refAuto;
+      estadoReserva.domicilioDireccion = refAuto;
+    }
+    domicilioDireccionInput.required = false;
+  }
   marcadorCliente = sincronizarMarcadorMapa(mapaLeaflet, marcadorCliente, lat, lng, fijarUbicacionDomicilio);
   marcadorMiniCliente = sincronizarMarcadorMapa(miniMapaLeaflet, marcadorMiniCliente, lat, lng, fijarUbicacionDomicilio);
   const dist = calcularDistanciaKm(base.lat, base.lng, lat, lng);
@@ -1312,7 +1337,7 @@ function usarMiUbicacionDomicilio() {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const { latitude, longitude } = pos.coords;
-      const dist = fijarUbicacionDomicilio(latitude, longitude);
+      const dist = fijarUbicacionDomicilio(latitude, longitude, 'gps');
       mostrarMiniMapaDomicilio();
       mostrarToast(`Ubicación detectada (${dist.toFixed(1)} km · ${formatearCOP(calcularRecargoDomicilio(dist))}).`, 'success');
     },
@@ -1366,7 +1391,9 @@ function configurarDomicilioProgresivo() {
     if (btnModBarberia) btnModBarberia.classList.toggle('active', estadoReserva.modalidad === 'barberia');
     if (btnModDomicilio) btnModDomicilio.classList.toggle('active', estadoReserva.modalidad === 'domicilio');
     if (domicilioPanel) domicilioPanel.hidden = estadoReserva.modalidad !== 'domicilio';
-    if (domicilioDireccionInput) domicilioDireccionInput.required = estadoReserva.modalidad === 'domicilio';
+    if (domicilioDireccionInput) {
+      domicilioDireccionInput.required = estadoReserva.modalidad === 'domicilio' && !obtenerUbicacionMapaDomicilio();
+    }
 
     if (estadoReserva.modalidad === 'domicilio') {
       actualizarDomicilioUI(estadoReserva.domicilioDistanciaKm || 0.5);
@@ -1588,7 +1615,8 @@ function configurarEventosFormulario() {
     const telefono = document.getElementById('clienteTelefono')?.value.trim() || '';
     const email = document.getElementById('clienteEmail')?.value.trim() || '';
     const notas = document.getElementById('clienteNotas')?.value.trim() || '';
-    const domicilioDireccion = domicilioDireccionInput?.value.trim() || '';
+    let domicilioDireccion = domicilioDireccionInput?.value.trim() || '';
+    const ubicacionMapa = obtenerUbicacionMapaDomicilio();
 
     if (!nombre || !telefono) {
       mostrarToast('Por favor completa tu nombre y número de teléfono.', 'error');
@@ -1599,8 +1627,14 @@ function configurarEventosFormulario() {
       return null;
     }
     if (estadoReserva.modalidad === 'domicilio' && domicilioDireccion.length < 4) {
-      mostrarToast('Ingresa tu dirección o referencia para el domicilio.', 'error');
-      return null;
+      if (ubicacionMapa) {
+        domicilioDireccion = `Ubicación en mapa (${ubicacionMapa.lat.toFixed(5)}, ${ubicacionMapa.lng.toFixed(5)})`;
+        if (domicilioDireccionInput) domicilioDireccionInput.value = domicilioDireccion;
+        estadoReserva.domicilioDireccion = domicilioDireccion;
+      } else {
+        mostrarToast('Ingresa tu dirección o marca tu ubicación en el mapa para el domicilio.', 'error');
+        return null;
+      }
     }
     return { nombre, telefono, email, notas, domicilioDireccion };
   };
