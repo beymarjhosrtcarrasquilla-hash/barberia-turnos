@@ -220,26 +220,6 @@
       <h2 id="fechaTitulo" class="agenda-fecha-titulo">Agenda del Día</h2>
     </div>
 
-    <!-- Barra de Selección Rápida -->
-    <div id="turnosBulkBar" class="turnos-bulk-bar" style="display: none;">
-      <label class="bulk-select-all">
-        <input type="checkbox" id="chkSeleccionarVisibles">
-        <span>Seleccionar visibles (<span id="bulkVisiblesCount">0</span>)</span>
-      </label>
-      <div id="bulkActionsWrap" class="bulk-actions" style="display: none;">
-        <span id="bulkSelectedCount" class="bulk-count">0 selec.</span>
-        <button type="button" id="btnBulkCompletar" class="nav-btn bulk-btn bulk-btn-success" disabled>
-          ✓ Completar
-        </button>
-        <button type="button" id="btnBulkPendiente" class="nav-btn bulk-btn bulk-btn-warn" disabled>
-          ↺ No completado
-        </button>
-        <button type="button" id="btnBulkLimpiar" class="nav-btn bulk-btn" style="display: none;" title="Deseleccionar todos">
-          Limpiar
-        </button>
-      </div>
-    </div>
-
     <!-- Lista de Turnos -->
     <section class="turnos-list" id="turnosList">
       <!-- Inyectado dinámicamente por barbero.js -->
@@ -475,7 +455,7 @@
 
           <div class="cuenta-acciones-grid">
             <button type="button" class="nav-btn primary cuenta-accion-btn" id="btnCuentaCompartir">
-              🔗 Copiar / Compartir enlace
+              🔗 Copiar enlace
             </button>
             <button type="button" class="nav-btn cuenta-accion-btn" id="btnCuentaWhatsappLink">
               💬 Enviar por WhatsApp
@@ -632,6 +612,53 @@
           </button>
           <button type="button" id="btnCerrarModalServicio" class="btn-secondary" style="width: auto; padding: 0 16px;">
             Cancelar
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal para Editar Solicitud de Turno -->
+  <div class="modal-overlay" id="modalEditarSolicitud" role="dialog" aria-modal="true" aria-labelledby="modalEditarSolTitulo">
+    <div class="modal-card" style="text-align: left; max-width: 480px;">
+      <div class="cuenta-modal-header">
+        <div>
+          <h2 id="modalEditarSolTitulo" style="font-size: 1.25rem; margin-bottom: 2px;">Editar solicitud de turno</h2>
+          <p id="editSolResumen" style="color: var(--text-muted); font-size: 0.84rem; margin: 0;"></p>
+        </div>
+        <button type="button" id="btnCerrarModalEditarSol" class="cuenta-modal-close" aria-label="Cerrar ventana" title="Cerrar">✕</button>
+      </div>
+
+      <form id="formEditarSolicitud" style="margin-top: 14px;">
+        <input type="hidden" id="editSolId" value="">
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="editSolFecha" class="form-label">Fecha *</label>
+            <input type="date" id="editSolFecha" class="form-input" required>
+          </div>
+          <div class="form-group">
+            <label for="editSolHora" class="form-label">Hora *</label>
+            <input type="time" id="editSolHora" class="form-input" step="60" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="editSolDuracion" class="form-label">Duración (min) *</label>
+          <input type="number" id="editSolDuracion" class="form-input" min="10" max="180" step="5" value="30" required>
+        </div>
+
+        <div class="form-group">
+          <label for="editSolNotas" class="form-label">Notas</label>
+          <textarea id="editSolNotas" class="form-textarea" rows="2" maxlength="300" placeholder="Notas o aclaraciones para el turno..."></textarea>
+        </div>
+
+        <div class="modal-solicitud-actions">
+          <button type="button" id="btnEditSolPreguntar" class="nav-btn action-btn action-whatsapp-alt">
+            💬 Preguntar si le parece bien
+          </button>
+          <button type="submit" id="btnEditSolConfirmar" class="btn-primary-large" style="margin-top: 0;">
+            ✓ Confirmar de una vez
           </button>
         </div>
       </form>

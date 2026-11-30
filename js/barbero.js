@@ -66,7 +66,6 @@ const estadoPanel = {
   alcance: 'dia', // 'dia' | 'todos'
   filtroEstado: 'todos', // 'todos', 'activos', 'completados', 'cancelados'
   mostrarTodas: true,
-  seleccionados: new Set(),
   tabActiva: 'agenda',
   periodoGanancias: 'dia',
   gananciasDia: hoyLocalISO(),
@@ -117,14 +116,6 @@ const turnosVacioMsg = document.getElementById('turnosVacioMsg');
 const filtroAlcanceSelect = document.getElementById('filtroAlcanceSelect');
 const filtroEstadoSelect = document.getElementById('filtroEstadoSelect');
 const filtroPills = document.querySelectorAll('.filtro-pill');
-const turnosBulkBar = document.getElementById('turnosBulkBar');
-const chkSeleccionarVisibles = document.getElementById('chkSeleccionarVisibles');
-const bulkVisiblesCount = document.getElementById('bulkVisiblesCount');
-const bulkActionsWrap = document.getElementById('bulkActionsWrap');
-const bulkSelectedCount = document.getElementById('bulkSelectedCount');
-const btnBulkCompletar = document.getElementById('btnBulkCompletar');
-const btnBulkPendiente = document.getElementById('btnBulkPendiente');
-const btnBulkLimpiar = document.getElementById('btnBulkLimpiar');
 
 // Solicitudes pendientes
 const solicitudesSection = document.getElementById('solicitudesSection');
@@ -166,6 +157,7 @@ document.addEventListener('DOMContentLoaded', () => {
   configurarEventosBloqueoColapsable();
   configurarEventosGanancias();
   configurarEventosServicios();
+  configurarEventosModalEditarSolicitud();
   configurarEventosCuenta();
   configurarNotificacionesBarbero();
   configurarCompartirClientes();
@@ -518,7 +510,6 @@ async function cerrarSesionPanel() {
 
 function aplicarAlcanceTurnos(nuevoAlcance) {
   estadoPanel.alcance = nuevoAlcance === 'todos' ? 'todos' : 'dia';
-  estadoPanel.seleccionados.clear();
   if (filtroAlcanceSelect) filtroAlcanceSelect.value = estadoPanel.alcance;
   actualizarTextoFechaTitulo();
   cargarTurnos();
@@ -526,71 +517,11 @@ function aplicarAlcanceTurnos(nuevoAlcance) {
 
 function aplicarFiltroEstado(nuevoFiltro) {
   estadoPanel.filtroEstado = nuevoFiltro || 'todos';
-  estadoPanel.seleccionados.clear();
   if (filtroEstadoSelect) filtroEstadoSelect.value = estadoPanel.filtroEstado;
   filtroPills.forEach(btn => {
     btn.classList.toggle('active', btn.dataset.filtro === estadoPanel.filtroEstado);
   });
   cargarTurnos();
-}
-
-function actualizarBarraSeleccion() {
-  if (!turnosBulkBar) return;
-  const totalVisibles = turnosVisiblesActuales.length;
-  if (totalVisibles === 0) {
-    turnosBulkBar.style.display = 'none';
-    return;
-  }
-
-  turnosBulkBar.style.display = 'flex';
-  if (bulkVisiblesCount) bulkVisiblesCount.textContent = String(totalVisibles);
-
-  const visiblesIds = new Set(turnosVisiblesActuales.map(t => String(t.id)));
-  for (const id of Array.from(estadoPanel.seleccionados)) {
-    if (!visiblesIds.has(id)) estadoPanel.seleccionados.delete(id);
-  }
-
-  const seleccionadas = turnosVisiblesActuales.filter(t => estadoPanel.seleccionados.has(String(t.id)));
-  const nSel = seleccionadas.length;
-
-  if (bulkActionsWrap) bulkActionsWrap.style.display = nSel > 0 ? 'flex' : 'none';
-  if (bulkSelectedCount) bulkSelectedCount.textContent = `${nSel} selec.`;
-  if (chkSeleccionarVisibles) {
-    chkSeleccionarVisibles.checked = nSel > 0 && nSel === totalVisibles;
-    chkSeleccionarVisibles.indeterminate = nSel > 0 && nSel < totalVisibles;
-  }
-  if (btnBulkLimpiar) btnBulkLimpiar.style.display = nSel > 0 ? 'inline-flex' : 'none';
-
-  const hayParaCompletar = seleccionadas.some(t => t.estado !== 'completado' && t.estado !== 'cancelado');
-  const hayParaPendiente = seleccionadas.some(t => t.estado === 'completado');
-
-  if (btnBulkCompletar) btnBulkCompletar.disabled = !hayParaCompletar;
-  if (btnBulkPendiente) btnBulkPendiente.disabled = !hayParaPendiente;
-}
-
-async function ejecutarCambioEstadoLote(nuevoEstado) {
-  const seleccionadas = turnosVisiblesActuales.filter(t => estadoPanel.seleccionados.has(String(t.id)));
-  const elegibles = nuevoEstado === 'completado'
-    ? seleccionadas.filter(t => t.estado !== 'completado' && t.estado !== 'cancelado')
-    : seleccionadas.filter(t => t.estado === 'completado');
-
-  if (elegibles.length === 0) return;
-
-  try {
-    for (const turno of elegibles) {
-      await actualizarEstadoReservaAsync(turno.id, nuevoEstado);
-    }
-    estadoPanel.seleccionados.clear();
-    mostrarToast(
-      nuevoEstado === 'completado'
-        ? `${elegibles.length} turno(s) marcados como completados.`
-        : `${elegibles.length} turno(s) pasados a no completados.`,
-      'success'
-    );
-    await cargarTurnos();
-  } catch (err) {
-    mostrarToast(err.message, 'error');
-  }
 }
 
 function seleccionarFechaAgenda(nuevaFecha) {
@@ -605,7 +536,6 @@ function seleccionarFechaAgenda(nuevaFecha) {
   if (fechaFiltroInput && fechaFiltroInput.value !== fechaNorm) {
     fechaFiltroInput.value = fechaNorm;
   }
-  estadoPanel.seleccionados.clear();
   actualizarTextoFechaTitulo();
   cargarTurnos();
   return true;
@@ -659,42 +589,6 @@ function configurarEventosAgenda() {
       aplicarFiltroEstado(btn.dataset.filtro);
     });
   });
-
-  if (chkSeleccionarVisibles) {
-    chkSeleccionarVisibles.addEventListener('change', (e) => {
-      const marcar = e.target.checked;
-      estadoPanel.seleccionados.clear();
-      if (marcar) {
-        turnosVisiblesActuales.forEach(t => estadoPanel.seleccionados.add(String(t.id)));
-      }
-      document.querySelectorAll('.turno-select-check').forEach(chk => {
-        chk.checked = marcar;
-        const card = chk.closest('.turno-card');
-        if (card) card.classList.toggle('is-selected', marcar);
-      });
-      actualizarBarraSeleccion();
-    });
-  }
-
-  if (btnBulkCompletar) {
-    btnBulkCompletar.addEventListener('click', () => ejecutarCambioEstadoLote('completado'));
-  }
-
-  if (btnBulkPendiente) {
-    btnBulkPendiente.addEventListener('click', () => ejecutarCambioEstadoLote('confirmado'));
-  }
-
-  if (btnBulkLimpiar) {
-    btnBulkLimpiar.addEventListener('click', () => {
-      estadoPanel.seleccionados.clear();
-      document.querySelectorAll('.turno-select-check').forEach(chk => {
-        chk.checked = false;
-        const card = chk.closest('.turno-card');
-        if (card) card.classList.remove('is-selected');
-      });
-      actualizarBarraSeleccion();
-    });
-  }
 
   // Modal Turno Manual
   const sincronizarLimiteHoraManual = (fecha) => {
@@ -998,6 +892,133 @@ function mostrarBannerConfirmacionSolicitud({ cliente, telefono, fecha, hora }) 
 /**
  * Renderiza la sección de solicitudes pendientes debajo de la agenda
  */
+let solicitudEnEdicion = null;
+
+function abrirModalEditarSolicitud(solicitud) {
+  const modal = document.getElementById('modalEditarSolicitud');
+  const resumenEl = document.getElementById('editSolResumen');
+  const idInput = document.getElementById('editSolId');
+  const fechaInput = document.getElementById('editSolFecha');
+  const horaInput = document.getElementById('editSolHora');
+  const durInput = document.getElementById('editSolDuracion');
+  const notasInput = document.getElementById('editSolNotas');
+  if (!modal || !solicitud) return;
+
+  solicitudEnEdicion = solicitud;
+  if (idInput) idInput.value = String(solicitud.id || '');
+  if (resumenEl) {
+    resumenEl.textContent = `${solicitud.cliente} · ${solicitud.servicioNombre || 'Servicio'}`;
+  }
+  if (fechaInput) fechaInput.value = normalizarFecha(solicitud.fecha) || hoyLocalISO();
+  if (horaInput) horaInput.value = String(solicitud.hora || '09:00').slice(0, 5);
+  if (durInput) durInput.value = String(Number(solicitud.duracionMinutos) || 30);
+  if (notasInput) notasInput.value = solicitud.notas || '';
+
+  modal.classList.add('active');
+  setTimeout(() => fechaInput?.focus(), 60);
+}
+
+function cerrarModalEditarSolicitud() {
+  const modal = document.getElementById('modalEditarSolicitud');
+  if (modal) modal.classList.remove('active');
+  solicitudEnEdicion = null;
+}
+
+function leerFormularioEditarSolicitud() {
+  const fecha = normalizarFecha(document.getElementById('editSolFecha')?.value || '');
+  const hora = String(document.getElementById('editSolHora')?.value || '').slice(0, 5);
+  const duracionMinutos = Math.max(10, Math.min(180, Number(document.getElementById('editSolDuracion')?.value) || 30));
+  const notas = String(document.getElementById('editSolNotas')?.value || '').trim();
+  return { fecha, hora, duracionMinutos, notas };
+}
+
+function configurarEventosModalEditarSolicitud() {
+  const modal = document.getElementById('modalEditarSolicitud');
+  const form = document.getElementById('formEditarSolicitud');
+  const btnCerrar = document.getElementById('btnCerrarModalEditarSol');
+  const btnPreguntar = document.getElementById('btnEditSolPreguntar');
+  const btnConfirmar = document.getElementById('btnEditSolConfirmar');
+  if (!modal || !form) return;
+
+  if (btnCerrar) btnCerrar.addEventListener('click', cerrarModalEditarSolicitud);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) cerrarModalEditarSolicitud();
+  });
+
+  if (btnPreguntar) {
+    btnPreguntar.addEventListener('click', async () => {
+      if (!solicitudEnEdicion) return;
+      const { fecha, hora, duracionMinutos, notas } = leerFormularioEditarSolicitud();
+      if (!/^\d{2}:\d{2}$/.test(hora) || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+        mostrarToast('Ingresa una fecha y hora válidas antes de consultar al cliente.', 'error');
+        return;
+      }
+      const { waConsultarUrl } = construirUrlsWhatsAppSolicitud(
+        solicitudEnEdicion.cliente,
+        solicitudEnEdicion.telefono,
+        fecha,
+        hora
+      );
+      if (!waConsultarUrl) {
+        mostrarToast('Este cliente no tiene un número de WhatsApp válido registrado.', 'error');
+        return;
+      }
+      btnPreguntar.disabled = true;
+      try {
+        await actualizarReservaAsync(solicitudEnEdicion.id, {
+          estado: 'pendiente',
+          fecha,
+          hora,
+          duracionMinutos,
+          notas
+        });
+        window.open(waConsultarUrl, '_blank', 'noopener,noreferrer');
+        cerrarModalEditarSolicitud();
+        mostrarToast('Propuesta guardada y abierta en WhatsApp.', 'info');
+        await cargarTurnos();
+      } catch (err) {
+        mostrarToast(err.message, 'error');
+      } finally {
+        btnPreguntar.disabled = false;
+      }
+    });
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!solicitudEnEdicion) return;
+    const { fecha, hora, duracionMinutos, notas } = leerFormularioEditarSolicitud();
+    if (!/^\d{2}:\d{2}$/.test(hora) || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+      mostrarToast('Ingresa una fecha y hora válidas antes de confirmar.', 'error');
+      return;
+    }
+    const solActual = solicitudEnEdicion;
+    if (btnConfirmar) btnConfirmar.disabled = true;
+    try {
+      await actualizarReservaAsync(solActual.id, {
+        estado: 'confirmado',
+        fecha,
+        hora,
+        duracionMinutos,
+        notas
+      });
+      cerrarModalEditarSolicitud();
+      mostrarToast(`Cita de ${solActual.cliente} confirmada para ${fecha} a las ${hora}.`, 'success');
+      mostrarBannerConfirmacionSolicitud({
+        cliente: solActual.cliente,
+        telefono: solActual.telefono,
+        fecha,
+        hora
+      });
+      await cargarTurnos();
+    } catch (err) {
+      mostrarToast(err.message, 'error');
+    } finally {
+      if (btnConfirmar) btnConfirmar.disabled = false;
+    }
+  });
+}
+
 function renderizarSolicitudesPendientes(solicitudes) {
   if (!solicitudesSection || !solicitudesList) return;
 
@@ -1022,9 +1043,7 @@ function renderizarSolicitudesPendientes(solicitudes) {
   solicitudes.forEach(s => {
     const card = document.createElement('div');
     card.className = 'solicitud-card';
-    const { waConsultarUrl, waConfirmarUrl } = construirUrlsWhatsAppSolicitud(s.cliente, s.telefono, s.fecha, s.hora);
     const fechaLabel = formatearEtiquetaFechaSolicitud(s.fecha);
-
     const esPrioritario = esTurnoColaPrioritaria(s);
 
     card.innerHTML = `
@@ -1040,105 +1059,46 @@ function renderizarSolicitudesPendientes(solicitudes) {
           <span>📞 ${esc(s.telefono)}</span>
         </div>
         ${s.notas ? `<p class="solicitud-nota">${esc(s.notas)}</p>` : ''}
-        <div class="solicitud-edit-row">
-          <label class="solicitud-edit-label">
-            <span>Hora:</span>
-            <input type="time" class="form-input solicitud-edit-input" data-sol-field="hora" value="${esc(s.hora)}" step="60" required>
-          </label>
-          <label class="solicitud-edit-label">
-            <span>Fecha:</span>
-            <input type="date" class="form-input solicitud-edit-input" data-sol-field="fecha" value="${esc(s.fecha)}" required>
-          </label>
-          <label class="solicitud-edit-label">
-            <span>Min:</span>
-            <input type="number" class="form-input solicitud-edit-input solicitud-duracion-input" data-sol-field="duracion" min="10" max="180" step="5" value="${esc(s.duracionMinutos || 30)}">
-          </label>
-        </div>
       </div>
 
       <div class="solicitud-actions">
         <button type="button" class="nav-btn action-btn btn-solicitud-confirmar" data-sol-action="confirmar">
           ✓ Confirmar
         </button>
-        ${waConsultarUrl ? `
-          <a href="${esc(waConsultarUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-whatsapp-alt" data-sol-wa="consultar" title="Preguntar por WhatsApp si le parece bien el horario">
-            💬 ¿Te parece bien?
-          </a>
-        ` : ''}
-        ${waConfirmarUrl ? `
-          <button type="button" class="nav-btn action-btn action-whatsapp" data-sol-action="confirmar-wa" title="Confirmar cita y enviar mensaje directo de confirmación por WhatsApp">
-            💬 Confirmar directo
-          </button>
-        ` : ''}
+        <button type="button" class="nav-btn action-btn btn-solicitud-editar" data-sol-action="editar">
+          ✏️ Editar turno
+        </button>
         <button type="button" class="nav-btn action-btn btn-solicitud-rechazar" data-sol-action="rechazar">
           ✕ Rechazar
         </button>
       </div>
     `;
 
-    const horaInput = card.querySelector('[data-sol-field="hora"]');
-    const fechaInput = card.querySelector('[data-sol-field="fecha"]');
-    const duracionInput = card.querySelector('[data-sol-field="duracion"]');
-    const linkConsultar = card.querySelector('[data-sol-wa="consultar"]');
-
-    const leerCamposEditados = () => {
-      const hora = String(horaInput?.value || s.hora).slice(0, 5);
-      const fecha = String(fechaInput?.value || s.fecha);
-      const duracionMinutos = Number(duracionInput?.value) || s.duracionMinutos || 30;
-      return { hora, fecha, duracionMinutos };
-    };
-
-    const sincronizarLinksWhatsApp = () => {
-      const { hora, fecha } = leerCamposEditados();
-      const urls = construirUrlsWhatsAppSolicitud(s.cliente, s.telefono, fecha, hora);
-      if (linkConsultar && urls.waConsultarUrl) {
-        linkConsultar.href = urls.waConsultarUrl;
-      }
-    };
-
-    if (horaInput) horaInput.addEventListener('input', sincronizarLinksWhatsApp);
-    if (fechaInput) fechaInput.addEventListener('change', sincronizarLinksWhatsApp);
-
-    const confirmarSolicitud = async ({ abrirWhatsAppDirecto = false } = {}) => {
-      const { hora, fecha, duracionMinutos } = leerCamposEditados();
-      if (!/^\d{2}:\d{2}$/.test(hora) || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
-        mostrarToast('Ingresa una fecha y hora válidas antes de confirmar.', 'error');
-        return;
-      }
-      const btnConfirmar = card.querySelector('[data-sol-action="confirmar"]');
-      const btnConfirmarWa = card.querySelector('[data-sol-action="confirmar-wa"]');
-      if (btnConfirmar) btnConfirmar.disabled = true;
-      if (btnConfirmarWa) btnConfirmarWa.disabled = true;
-      try {
-        await actualizarReservaAsync(s.id, {
-          estado: 'confirmado',
-          fecha,
-          hora,
-          duracionMinutos,
-          notas: s.notas
-        });
-        mostrarToast(`Cita de ${s.cliente} confirmada para ${fecha} a las ${hora}.`, 'success');
-        mostrarBannerConfirmacionSolicitud({ cliente: s.cliente, telefono: s.telefono, fecha, hora });
-        if (abrirWhatsAppDirecto) {
-          const { waConfirmarUrl: urlFinal } = construirUrlsWhatsAppSolicitud(s.cliente, s.telefono, fecha, hora);
-          if (urlFinal) window.open(urlFinal, '_blank', 'noopener,noreferrer');
-        }
-        await cargarTurnos();
-      } catch (err) {
-        if (btnConfirmar) btnConfirmar.disabled = false;
-        if (btnConfirmarWa) btnConfirmarWa.disabled = false;
-        mostrarToast(err.message, 'error');
-      }
-    };
-
     const btnConfirmar = card.querySelector('[data-sol-action="confirmar"]');
     if (btnConfirmar) {
-      btnConfirmar.addEventListener('click', () => confirmarSolicitud({ abrirWhatsAppDirecto: false }));
+      btnConfirmar.addEventListener('click', async () => {
+        btnConfirmar.disabled = true;
+        try {
+          await actualizarReservaAsync(s.id, {
+            estado: 'confirmado',
+            fecha: s.fecha,
+            hora: s.hora,
+            duracionMinutos: Number(s.duracionMinutos) || 30,
+            notas: s.notas
+          });
+          mostrarToast(`Cita de ${s.cliente} confirmada para ${s.fecha} a las ${s.hora}.`, 'success');
+          mostrarBannerConfirmacionSolicitud({ cliente: s.cliente, telefono: s.telefono, fecha: s.fecha, hora: s.hora });
+          await cargarTurnos();
+        } catch (err) {
+          btnConfirmar.disabled = false;
+          mostrarToast(err.message, 'error');
+        }
+      });
     }
 
-    const btnConfirmarWa = card.querySelector('[data-sol-action="confirmar-wa"]');
-    if (btnConfirmarWa) {
-      btnConfirmarWa.addEventListener('click', () => confirmarSolicitud({ abrirWhatsAppDirecto: true }));
+    const btnEditar = card.querySelector('[data-sol-action="editar"]');
+    if (btnEditar) {
+      btnEditar.addEventListener('click', () => abrirModalEditarSolicitud(s));
     }
 
     const btnRechazar = card.querySelector('[data-sol-action="rechazar"]');
@@ -1169,7 +1129,6 @@ function renderizarListaTurnos(turnos) {
 
   if (turnos.length === 0) {
     turnosVisiblesActuales = [];
-    actualizarBarraSeleccion();
     turnosVacioMsg.style.display = 'block';
     if (turnosToggleWrap) turnosToggleWrap.style.display = 'none';
     return;
@@ -1196,13 +1155,12 @@ function renderizarListaTurnos(turnos) {
     const card = document.createElement('div');
     const estadoSeguro = ['pendiente', 'confirmado', 'completado', 'cancelado'].includes(t.estado) ? t.estado : 'pendiente';
     const idSeguro = esc(t.id);
-    const estaSeleccionado = estadoPanel.seleccionados.has(String(t.id));
     const telWa = normalizarTelefonoWhatsApp(t.telefono);
     const msgRecordatorio = encodeURIComponent(
       `Hola ${t.cliente}, te recordamos tu turno en ${NEGOCIO_CONFIG.nombre} el ${t.fecha} a las ${t.hora} (${t.servicioNombre}). ¡Te esperamos!`
     );
     const waUrl = telWa ? `https://wa.me/${telWa}?text=${msgRecordatorio}` : '';
-    card.className = `turno-card ${estadoSeguro}${estaSeleccionado ? ' is-selected' : ''}`;
+    card.className = `turno-card ${estadoSeguro}`;
 
     const esDomicilio = t.modalidad === 'domicilio';
     const totalTurno = (Number(t.precio) || 0) + (esDomicilio ? (Number(t.domicilioRecargo) || 0) : 0);
@@ -1211,12 +1169,9 @@ function renderizarListaTurnos(turnos) {
       : '';
 
     card.innerHTML = `
-      <div class="turno-select-wrap">
-        <input type="checkbox" class="turno-select-check" data-select-id="${idSeguro}" title="Seleccionar para acción masiva" aria-label="Seleccionar turno de ${esc(t.cliente)}" ${estaSeleccionado ? 'checked' : ''}>
-        <div class="turno-time">
-          <span class="turno-hora">${esc(t.hora)}</span>
-          <span class="turno-duracion">${esc(Number(t.duracionMinutos) || 30)} min${esc(fechaTag)}</span>
-        </div>
+      <div class="turno-time">
+        <span class="turno-hora">${esc(t.hora)}</span>
+        <span class="turno-duracion">${esc(Number(t.duracionMinutos) || 30)} min${esc(fechaTag)}</span>
       </div>
 
       <div class="turno-client">
@@ -1270,20 +1225,6 @@ function renderizarListaTurnos(turnos) {
         `}
       </div>
     `;
-
-    const chkSelect = card.querySelector('.turno-select-check');
-    if (chkSelect) {
-      chkSelect.addEventListener('change', (e) => {
-        const key = String(t.id);
-        if (e.target.checked) {
-          estadoPanel.seleccionados.add(key);
-        } else {
-          estadoPanel.seleccionados.delete(key);
-        }
-        card.classList.toggle('is-selected', e.target.checked);
-        actualizarBarraSeleccion();
-      });
-    }
 
     // Eventos de botones de acción
     const btnComp = card.querySelector('[data-action="completar"]');
@@ -1349,7 +1290,6 @@ function renderizarListaTurnos(turnos) {
           await eliminarReservaAsync(t.id);
           const idStr = String(t.id);
           todasReservasCache = todasReservasCache.filter((r) => String(r.id) !== idStr);
-          estadoPanel.seleccionados.delete(idStr);
           card.remove();
           mostrarToast(`Turno de ${t.cliente} eliminado.`, 'info');
           await cargarTurnos();
@@ -1362,7 +1302,6 @@ function renderizarListaTurnos(turnos) {
 
     turnosList.appendChild(card);
   });
-  actualizarBarraSeleccion();
 }
 
 const estadoModalBloqueo = {
@@ -2215,9 +2154,10 @@ function renderizarGanancias() {
         const montoTurno = (Number(r.precio) || 0) + (Number(r.domicilioRecargo) || 0);
         const esDom = (Number(r.domicilioRecargo) || 0) > 0;
         const fechaCorta = r.fecha ? formatearCortaISO(r.fecha) : '';
+        const nombreCliente = r.cliente || r.clienteNombre || 'Cliente';
         return `
           <div class="ganancia-row">
-            <span><strong>${esc(fechaCorta)} ${esc(r.hora || '')}</strong> · ${esc(r.clienteNombre || 'Cliente')} · ${esc(r.servicioNombre || r.servicioId || 'Servicio')}${esDom ? ' (Domicilio)' : ''}</span>
+            <span><strong>${esc(nombreCliente)}</strong> · ${esc(r.servicioNombre || r.servicioId || 'Servicio')}${esDom ? ' (Domicilio)' : ''} · ${esc(fechaCorta)} ${esc(r.hora || '')}</span>
             <strong style="color: var(--primary);">${esc(formatearCOP(montoTurno))}</strong>
           </div>
         `;
@@ -2375,6 +2315,37 @@ function construirSerieGanancias(atendidos, periodo, desde, hasta) {
   return { subtitulo: `Del ${fInicio} al ${fFin} · agrupado`, puntos };
 }
 
+function calcularEscalaRedondaCOP(maxVal) {
+  if (!Number.isFinite(maxVal) || maxVal <= 0) {
+    return { escalaMax: 1, valores: [0] };
+  }
+  const pasos = [
+    5000, 10000, 20000, 25000, 50000,
+    100000, 200000, 250000, 500000,
+    1000000, 2000000, 5000000
+  ];
+  let paso = pasos[pasos.length - 1];
+  let intervalos = 3;
+  for (const p of pasos) {
+    if (p * 2 >= maxVal) {
+      paso = p;
+      intervalos = 2;
+      break;
+    }
+    if (p * 3 >= maxVal) {
+      paso = p;
+      intervalos = 3;
+      break;
+    }
+  }
+  const escalaMax = paso * intervalos;
+  const valores = [];
+  for (let i = 0; i <= intervalos; i += 1) {
+    valores.push(paso * i);
+  }
+  return { escalaMax, valores };
+}
+
 function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
   const svgHost = document.getElementById('gananciasChartSvgHost');
   const emptyEl = document.getElementById('gananciasChartEmpty');
@@ -2392,14 +2363,16 @@ function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
 
   const W = 460;
   const H = 160;
-  const padL = 44;
+  const padL = 58;
   const padR = 14;
   const padT = 14;
   const padB = 26;
   const chartW = W - padL - padR;
   const chartH = H - padT - padB;
   const baseY = padT + chartH;
-  const escalaMax = tieneDatos ? maxVal * 1.15 : 1;
+  const { escalaMax, valores } = tieneDatos
+    ? calcularEscalaRedondaCOP(maxVal)
+    : { escalaMax: 1, valores: [0] };
 
   const n = Math.max(1, puntos.length);
   const slotW = chartW / n;
@@ -2413,13 +2386,10 @@ function renderizarGraficoGanancias(atendidos, periodo, desde, hasta) {
     return { ...p, idx: i, cx, cy, barH, barX: cx - barW / 2, slotX: padL + slotW * i };
   });
 
-  const yTicks = tieneDatos
-    ? [
-        { y: baseY, label: '$0' },
-        { y: padT + chartH / 2, label: formatearCortoCOP(escalaMax / 2) },
-        { y: padT, label: formatearCortoCOP(escalaMax) }
-      ]
-    : [{ y: baseY, label: '$0' }];
+  const yTicks = valores.map((val) => ({
+    y: baseY - (val / escalaMax) * chartH,
+    label: formatearCOP(val)
+  }));
 
   const gridSvg = yTicks.map((t) => `
     <line class="ganancias-chart-grid" x1="${padL}" y1="${t.y.toFixed(1)}" x2="${W - padR}" y2="${t.y.toFixed(1)}" />
@@ -3502,11 +3472,11 @@ function renderizarClientes() {
     const abierto = estadoPanel.clientesHistorialAbierto.has(c.clave);
     const telHref = c.telefono ? `tel:${esc(c.telefono)}` : '';
     const waDigits = c.telefono ? c.telefono.replace(/\D/g, '') : '';
-    const badgeFiel = c.esFiel
-      ? '<span class="cliente-badge cliente-badge-fiel">★ Cliente fiel</span>'
-      : '';
+    const badgeEstado = c.esFiel
+      ? '<span class="cliente-badge cliente-badge-fiel">★ Fiel</span>'
+      : '<span class="cliente-badge cliente-badge-ocasional">Ocasional</span>';
     const badgeSugerido = c.esSugerido
-      ? '<span class="cliente-badge cliente-badge-sugerido" title="Sugerencia por recurrencia: revisa si deseas marcarlo manualmente">Recurrente • Revisar</span>'
+      ? '<span class="cliente-badge cliente-badge-sugerido" title="Sugerencia por recurrencia: revisa si deseas marcarlo manualmente">Recurrente</span>'
       : '';
 
     const historialHtml = abierto
@@ -3525,22 +3495,26 @@ function renderizarClientes() {
               </div>
             `;
           }).join('')}
-          ${c.citas.length > 12 ? `<div class="cliente-historial-meta" style="font-size: 0.78rem;">Mostrando las 12 citas más recientes de ${c.citas.length}.</div>` : ''}
+          ${c.citas.length > 12 ? `<div class="cliente-historial-meta" style="font-size: 0.76rem;">Mostrando las 12 citas más recientes de ${c.citas.length}.</div>` : ''}
         </div>`
       : '';
 
     return `
-      <article class="cliente-card ${c.esFiel ? 'is-fiel' : ''}">
-        <div class="cliente-card-top">
+      <article class="cliente-card cliente-card-compact ${c.esFiel ? 'is-fiel' : ''}">
+        <div class="cliente-compact-row">
           <div class="cliente-identidad">
             <div class="cliente-nombre-row">
               <h3 class="cliente-nombre">${esc(c.nombre)}</h3>
-              ${badgeFiel}
+              ${badgeEstado}
               ${badgeSugerido}
             </div>
-            <div class="cliente-telefono">
+            <div class="cliente-compact-sub">
               ${c.telefono ? `<a href="${telHref}">${esc(c.telefono)}</a>` : '<span>Sin teléfono</span>'}
-              ${waDigits.length >= 10 ? `<span>•</span><a href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>` : ''}
+              ${waDigits.length >= 10 ? `<span aria-hidden="true">·</span><a href="https://wa.me/${esc(waDigits)}" target="_blank" rel="noopener noreferrer">WA</a>` : ''}
+              <span aria-hidden="true">·</span>
+              <span>${c.totalCitas} ${c.totalCitas === 1 ? 'visita' : 'visitas'}</span>
+              <span aria-hidden="true">·</span>
+              <span>${esc(c.frecuencia.etiqueta)}</span>
             </div>
           </div>
           <div class="cliente-acciones">
@@ -3553,40 +3527,23 @@ function renderizarClientes() {
               data-telefono="${esc(c.telefono)}"
               data-fiel="${c.esFiel ? 'true' : 'false'}"
               aria-pressed="${c.esFiel ? 'true' : 'false'}"
+              title="${c.esFiel ? 'Quitar fidelidad' : 'Marcar como cliente fiel'}"
             >
-              ${c.esFiel ? '★ Quitar fidelidad' : '☆ Marcar como fiel'}
+              ${c.esFiel ? '★ Fiel' : '☆ Marcar fiel'}
+            </button>
+            <button
+              type="button"
+              class="nav-btn btn-cliente-historial"
+              data-action="toggle-historial"
+              data-clave="${esc(c.clave)}"
+              aria-expanded="${abierto ? 'true' : 'false'}"
+              title="Ver historial de citas"
+            >
+              ${abierto ? '▴' : `▾ ${c.totalCitas}`}
             </button>
           </div>
         </div>
-
-        <div class="cliente-stats-grid">
-          <div class="cliente-stat-item">
-            <span class="cliente-stat-label">Visitas</span>
-            <span class="cliente-stat-val">${c.totalCitas} total${c.totalCitas === 1 ? '' : 'es'} (${c.completadas} atendida${c.completadas === 1 ? '' : 's'})</span>
-          </div>
-          <div class="cliente-stat-item">
-            <span class="cliente-stat-label">Última visita</span>
-            <span class="cliente-stat-val">${esc(formatearFechaCortaCliente(c.ultimaVisita))}</span>
-          </div>
-          <div class="cliente-stat-item">
-            <span class="cliente-stat-label">Frecuencia</span>
-            <span class="cliente-stat-val">${esc(c.frecuencia.etiqueta)}</span>
-          </div>
-        </div>
-
-        <div class="cliente-historial-wrap">
-          <button
-            type="button"
-            class="nav-btn"
-            style="font-size: 0.78rem; padding: 5px 10px;"
-            data-action="toggle-historial"
-            data-clave="${esc(c.clave)}"
-            aria-expanded="${abierto ? 'true' : 'false'}"
-          >
-            ${abierto ? '▴ Ocultar historial' : `▾ Ver historial (${c.totalCitas})`}
-          </button>
-          ${historialHtml}
-        </div>
+        ${historialHtml}
       </article>
     `;
   }).join('');
