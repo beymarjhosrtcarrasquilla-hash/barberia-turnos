@@ -234,11 +234,6 @@
           </div>
 
           <div class="form-group">
-            <label for="clienteEmail" class="form-label">Correo (opcional)</label>
-            <input type="email" id="clienteEmail" class="form-input" placeholder="correo@ejemplo.com">
-          </div>
-
-          <div class="form-group">
             <span class="form-label">Modalidad de atención</span>
             <div class="modalidad-switch" role="group" aria-label="Modalidad de atención">
               <button type="button" class="modalidad-btn active" data-modalidad="barberia" id="btnModBarberia">
@@ -341,9 +336,21 @@
             <button type="button" id="btnPaso4Atras" class="btn-secondary wizard-btn-back">
               ← Atrás
             </button>
-            <button type="submit" id="btnSubmit" class="btn-primary-large wizard-btn-next" disabled>
-              Solicitar turno
+            <button type="button" id="btnApartarTurno" class="btn-primary-large wizard-btn-next" disabled>
+              Apartar turno
             </button>
+          </div>
+          <div id="confirmacionDesplegable" class="confirmacion-desplegable" hidden aria-live="polite">
+            <p class="confirmacion-desplegable-titulo">Confirma tu reserva antes de guardarla</p>
+            <p class="confirmacion-desplegable-detalle" id="confirmacionDesplegableDetalle"></p>
+            <div class="confirmacion-desplegable-acciones">
+              <button type="button" id="btnTePareceBien" class="btn-secondary confirmacion-btn-revisar">
+                ¿Te parece bien?
+              </button>
+              <button type="submit" id="btnSubmit" class="btn-primary-large confirmacion-btn-guardar">
+                Confirmar y guardar
+              </button>
+            </div>
           </div>
           <p class="booking-pending-note" style="color: var(--text-muted); font-size: 0.8rem; text-align: center; margin-top: 8px; margin-bottom: 0;">
             Tu solicitud quedará pendiente de confirmación del barbero por WhatsApp.

@@ -52,6 +52,10 @@ let disponibilidadFechaActual = { diaCerrado: false, horasOcupadas: [], horasBlo
 let detalleOcupadosExpandido = false;
 const duracionSelect = document.getElementById('duracionSelect');
 const bookingForm = document.getElementById('bookingForm');
+const btnApartarTurno = document.getElementById('btnApartarTurno');
+const confirmacionDesplegable = document.getElementById('confirmacionDesplegable');
+const confirmacionDesplegableDetalle = document.getElementById('confirmacionDesplegableDetalle');
+const btnTePareceBien = document.getElementById('btnTePareceBien');
 const btnSubmit = document.getElementById('btnSubmit');
 
 // Elementos de resumen en vivo
@@ -307,7 +311,18 @@ function configurarWizardPasos() {
     mostrarPasoWizard(4);
   });
 
-  btnPaso4Atras?.addEventListener('click', () => mostrarPasoWizard(3));
+  btnPaso4Atras?.addEventListener('click', () => {
+    ocultarConfirmacionDesplegable();
+    mostrarPasoWizard(3);
+  });
+}
+
+function ocultarConfirmacionDesplegable() {
+  if (confirmacionDesplegable) confirmacionDesplegable.hidden = true;
+  if (btnTePareceBien) {
+    btnTePareceBien.classList.remove('is-confirmed');
+    btnTePareceBien.textContent = '¿Te parece bien?';
+  }
 }
 
 /**
@@ -1331,12 +1346,16 @@ function actualizarResumen() {
     }
   }
 
-  // Habilitar o deshabilitar botón de confirmar
-  const completo = estadoReserva.servicioSeleccionado
+  // Habilitar o deshabilitar botón de apartar / confirmar
+  const completo = Boolean(
+    estadoReserva.servicioSeleccionado
     && estadoReserva.fechaSeleccionada
     && estadoReserva.horaSeleccionada
-    && !estadoReserva.horaOcupadaSeleccionada;
-  btnSubmit.disabled = !completo;
+    && !estadoReserva.horaOcupadaSeleccionada
+  );
+  if (btnApartarTurno) btnApartarTurno.disabled = !completo;
+  if (btnSubmit) btnSubmit.disabled = !completo;
+  if (!completo) ocultarConfirmacionDesplegable();
 }
 
 /**
@@ -1420,54 +1439,82 @@ function configurarEventosFormulario() {
     document.getElementById(id)?.addEventListener('input', actualizarResumen);
   });
 
+  const obtenerDatosValidadosReserva = () => {
+    const nombre = document.getElementById('clienteNombre')?.value.trim() || '';
+    const telefono = document.getElementById('clienteTelefono')?.value.trim() || '';
+    const email = document.getElementById('clienteEmail')?.value.trim() || '';
+    const notas = document.getElementById('clienteNotas')?.value.trim() || '';
+    const domicilioDireccion = domicilioDireccionInput?.value.trim() || '';
+
+    if (!nombre || !telefono) {
+      mostrarToast('Por favor completa tu nombre y número de teléfono.', 'error');
+      return null;
+    }
+    if (!estadoReserva.servicioSeleccionado || !estadoReserva.fechaSeleccionada || !estadoReserva.horaSeleccionada) {
+      mostrarToast('Por favor selecciona el servicio, fecha y horario.', 'error');
+      return null;
+    }
+    if (estadoReserva.modalidad === 'domicilio' && domicilioDireccion.length < 4) {
+      mostrarToast('Ingresa tu dirección o referencia para el domicilio.', 'error');
+      return null;
+    }
+    return { nombre, telefono, email, notas, domicilioDireccion };
+  };
+
+  btnApartarTurno?.addEventListener('click', () => {
+    const datos = obtenerDatosValidadosReserva();
+    if (!datos) return;
+
+    if (confirmacionDesplegableDetalle) {
+      const recargo = estadoReserva.modalidad === 'domicilio'
+        ? calcularRecargoDomicilio(estadoReserva.domicilioDistanciaKm || 0.5)
+        : 0;
+      const total = (Number(estadoReserva.servicioSeleccionado.precio) || 0) + recargo;
+      confirmacionDesplegableDetalle.textContent =
+        `${estadoReserva.servicioSeleccionado.nombre} · ${estadoReserva.fechaSeleccionada} a las ${estadoReserva.horaSeleccionada} h · Total: ${formatearCOP(total)}`;
+    }
+    if (confirmacionDesplegable) {
+      confirmacionDesplegable.hidden = false;
+      confirmacionDesplegable.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+
+  btnTePareceBien?.addEventListener('click', () => {
+    btnTePareceBien.classList.add('is-confirmed');
+    btnTePareceBien.textContent = '✓ Sí, me parece bien';
+    btnSubmit?.focus();
+  });
+
   bookingForm.addEventListener('submit', async (e) => {
     e.preventDefault();
 
     // Campo trampa invisible (honeypot): descarta bots silenciosamente
     const honeypot = document.getElementById('empresaUrl')?.value.trim();
     if (honeypot) {
+      ocultarConfirmacionDesplegable();
       bookingForm.reset();
       mostrarToast('¡Solicitud enviada! El barbero confirmará tu turno pronto.', 'success');
       actualizarResumen();
       return;
     }
 
-    const nombre = document.getElementById('clienteNombre').value.trim();
-    const telefono = document.getElementById('clienteTelefono').value.trim();
-    const email = document.getElementById('clienteEmail').value.trim();
-    const notas = document.getElementById('clienteNotas').value.trim();
-
-    if (!nombre || !telefono) {
-      mostrarToast('Por favor completa tu nombre y número de teléfono.', 'error');
-      return;
-    }
-
-    if (!estadoReserva.servicioSeleccionado || !estadoReserva.fechaSeleccionada || !estadoReserva.horaSeleccionada) {
-      mostrarToast('Por favor selecciona el servicio, fecha y horario.', 'error');
-      return;
-    }
+    const datos = obtenerDatosValidadosReserva();
+    if (!datos) return;
 
     btnSubmit.disabled = true;
     try {
-      const domicilioDireccion = domicilioDireccionInput?.value.trim() || '';
-      if (estadoReserva.modalidad === 'domicilio' && domicilioDireccion.length < 4) {
-        mostrarToast('Ingresa tu dirección o referencia para el domicilio.', 'error');
-        btnSubmit.disabled = false;
-        return;
-      }
-
       // Intentar crear la reserva evitando colisiones
       const nuevaReserva = await crearReservaAsync({
-        cliente: nombre,
-        telefono,
-        email,
+        cliente: datos.nombre,
+        telefono: datos.telefono,
+        email: datos.email,
         servicioId: estadoReserva.servicioSeleccionado.id,
         fecha: estadoReserva.fechaSeleccionada,
         hora: estadoReserva.horaSeleccionada,
         duracionMinutos: estadoReserva.duracionSeleccionada,
-        notas,
+        notas: datos.notas,
         modalidad: estadoReserva.modalidad,
-        domicilioDireccion,
+        domicilioDireccion: datos.domicilioDireccion,
         domicilioDistanciaKm: estadoReserva.modalidad === 'domicilio' ? estadoReserva.domicilioDistanciaKm : 0
       });
 
@@ -1476,6 +1523,7 @@ function configurarEventosFormulario() {
       mostrarToast('¡Solicitud enviada! El barbero confirmará tu turno pronto.', 'success');
 
       // Limpiar formulario y refrescar slots
+      ocultarConfirmacionDesplegable();
       bookingForm.reset();
       const fechaRestaurada = obtenerFechaInicialValida();
       estadoReserva.fechaSeleccionada = fechaRestaurada;
@@ -1576,12 +1624,18 @@ function mostrarModalConfirmacion(reserva) {
 
 /**
  * Calcula fechas de inicio/fin en zona horaria America/Bogota (UTC-5)
- * para Google Calendar (YYYYMMDDTHHmmss) e ICS (YYYYMMDDTHHmmssZ).
+ * para Google Calendar (YYYYMMDDTHHMMSS) e ICS (YYYYMMDDTHHMMSS con TZID=America/Bogota).
  */
 function calcularRangoCalendarioBogota(reserva) {
-  const [anio, mes, dia] = String(reserva.fecha || '').split('-').map(Number);
-  const [hora, min] = String(reserva.hora || '00:00').split(':').map(Number);
-  const duracionMin = Math.max(15, Number(reserva.duracionMinutos) || 30);
+  const matchFecha = String(reserva?.fecha || '').match(/(\d{4})-(\d{2})-(\d{2})/);
+  const matchHora = String(reserva?.hora || '').match(/(\d{1,2}):(\d{2})/);
+  const hoy = new Date();
+  const anio = matchFecha ? Number(matchFecha[1]) : hoy.getFullYear();
+  const mes = matchFecha ? Number(matchFecha[2]) : (hoy.getMonth() + 1);
+  const dia = matchFecha ? Number(matchFecha[3]) : hoy.getDate();
+  const hora = matchHora ? Math.min(23, Math.max(0, Number(matchHora[1]))) : 9;
+  const min = matchHora ? Math.min(59, Math.max(0, Number(matchHora[2]))) : 0;
+  const duracionMin = Math.max(15, Number(reserva?.duracionMinutos || reserva?.duracion) || 30);
 
   const pad2 = (n) => String(n).padStart(2, '0');
   const formatUTC = (ms) => {
@@ -1659,7 +1713,7 @@ function escaparTextoICS(texto) {
  * Genera y descarga un archivo .ics estándar como respaldo para Apple Calendar / Outlook
  */
 function generarArchivoICS(reserva) {
-  const { duracionMin, inicioUtc, finUtc } = calcularRangoCalendarioBogota(reserva);
+  const { duracionMin, inicioLocal, finLocal } = calcularRangoCalendarioBogota(reserva);
   const formatoStamp = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
   const descripcionIcs = escaparTextoICS(construirDescripcionCalendario(reserva, duracionMin));
   const ubicacionIcs = escaparTextoICS(obtenerUbicacionReserva(reserva));
@@ -1670,11 +1724,22 @@ function generarArchivoICS(reserva) {
     'VERSION:2.0',
     `PRODID:-//${NEGOCIO_CONFIG.nombre}//Turnos Web//ES`,
     'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VTIMEZONE',
+    'TZID:America/Bogota',
+    'X-LIC-LOCATION:America/Bogota',
+    'BEGIN:STANDARD',
+    'TZOFFSETFROM:-0500',
+    'TZOFFSETTO:-0500',
+    'TZNAME:COT',
+    'DTSTART:19700101T000000',
+    'END:STANDARD',
+    'END:VTIMEZONE',
     'BEGIN:VEVENT',
     `UID:${reserva.id || `${reserva.fecha}-${reserva.hora}`}@barberia.local`,
     `DTSTAMP:${formatoStamp(new Date())}`,
-    `DTSTART:${inicioUtc}`,
-    `DTEND:${finUtc}`,
+    `DTSTART;TZID=America/Bogota:${inicioLocal}`,
+    `DTEND;TZID=America/Bogota:${finLocal}`,
     `SUMMARY:${resumenIcs}`,
     `DESCRIPTION:${descripcionIcs}`,
     `LOCATION:${ubicacionIcs}`,
