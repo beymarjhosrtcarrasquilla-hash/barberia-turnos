@@ -762,8 +762,8 @@ async function renderizarSlotsHorarios() {
   const horaHint = document.getElementById('horaFlexibleHint');
   if (bloquesLabel) {
     bloquesLabel.textContent = cfgDia.activo
-      ? `Bloques de referencia (${cfgDia.apertura} – ${cfgDia.cierre})`
-      : 'Bloques de referencia (Día cerrado)';
+      ? `Selecciona tu hora de llegada (${cfgDia.apertura} – ${cfgDia.cierre})`
+      : 'Selecciona tu hora de llegada (Día cerrado)';
   }
   if (horaHint) {
     horaHint.textContent = cfgDia.activo
@@ -1019,7 +1019,7 @@ function renderizarEstadoHoraConsultada(tramos) {
   const horaConsultada = estadoReserva.horaSeleccionada || String(horaFlexibleInput?.value || '').slice(0, 5);
   const dur = Number(estadoReserva.duracionSeleccionada) || 30;
   if (!horaConsultada) {
-    return `<div class="disp-tip">Selecciona un bloque o escribe tu hora flexible entre ${escaparHTML(aperturaStr)} y ${escaparHTML(cierreStr)}.</div>`;
+    return `<div class="disp-tip">Selecciona tu hora de llegada o escribe tu hora flexible entre ${escaparHTML(aperturaStr)} y ${escaparHTML(cierreStr)}.</div>`;
   }
   if (!esHoraEnHorarioAtencion(horaConsultada, fecha)) {
     return `<div class="disponibilidad-consulta-estado is-busy" role="alert">⛔ Elige una hora entre ${escaparHTML(aperturaStr)} y ${escaparHTML(cierreStr)} para este día.</div>`;
