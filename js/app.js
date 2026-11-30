@@ -119,7 +119,6 @@ const ticketFechaHora = document.getElementById('ticketFechaHora');
 const ticketTotal = document.getElementById('ticketTotal');
 const btnWhatsApp = document.getElementById('btnWhatsApp');
 const btnCalendar = document.getElementById('btnCalendar');
-const btnCalendarIcs = document.getElementById('btnCalendarIcs');
 const btnCerrarModal = document.getElementById('btnCerrarModal');
 
 // Consulta / cancelación solo con teléfono (sin código)
@@ -482,14 +481,6 @@ function configurarConsultaCita() {
         linkCal.style.cssText = 'display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; flex: 1; min-width: 165px;';
         linkCal.textContent = '📅 Añadir a calendario';
         acciones.appendChild(linkCal);
-
-        const btnIcs = document.createElement('button');
-        btnIcs.type = 'button';
-        btnIcs.className = 'btn-secondary';
-        btnIcs.style.cssText = 'flex: 0 1 auto; min-width: 90px;';
-        btnIcs.textContent = '⬇️ .ics';
-        btnIcs.addEventListener('click', () => generarArchivoICS(reserva));
-        acciones.appendChild(btnIcs);
       }
 
       if (reserva.estado === 'confirmado' || reserva.estado === 'pendiente') {
@@ -1800,18 +1791,15 @@ function mostrarModalConfirmacion(reserva) {
   const waActivo = obtenerWhatsappActivo();
   btnWhatsApp.href = `${waActivo.whatsappUrl}?text=${mensajeWhatsApp}`;
 
-  // Enlace directo a Google Calendar + respaldo .ics
+  // Enlace directo a Google Calendar
   btnCalendar.href = construirUrlGoogleCalendar(reserva);
-  if (btnCalendarIcs) {
-    btnCalendarIcs.onclick = () => generarArchivoICS(reserva);
-  }
 
   confirmacionModal.classList.add('active');
 }
 
 /**
  * Calcula fechas de inicio/fin en zona horaria America/Bogota (UTC-5)
- * para Google Calendar (YYYYMMDDTHHMMSS) e ICS (YYYYMMDDTHHMMSS con TZID=America/Bogota).
+ * para Google Calendar (YYYYMMDDTHHMMSS).
  */
 function calcularRangoCalendarioBogota(reserva) {
   const matchFecha = String(reserva?.fecha || '').match(/(\d{4})-(\d{2})-(\d{2})/);
@@ -1886,67 +1874,6 @@ function construirUrlGoogleCalendar(reserva) {
     details: construirDescripcionCalendario(reserva, duracionMin)
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
-}
-
-function escaparTextoICS(texto) {
-  return String(texto || '')
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n');
-}
-
-/**
- * Genera y descarga un archivo .ics estándar como respaldo para Apple Calendar / Outlook
- */
-function generarArchivoICS(reserva) {
-  const { duracionMin, inicioLocal, finLocal } = calcularRangoCalendarioBogota(reserva);
-  const formatoStamp = (d) => d.toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
-  const descripcionIcs = escaparTextoICS(construirDescripcionCalendario(reserva, duracionMin));
-  const ubicacionIcs = escaparTextoICS(obtenerUbicacionReserva(reserva));
-  const resumenIcs = escaparTextoICS(`${NEGOCIO_CONFIG.nombre} — ${reserva.servicioNombre}`);
-
-  const icsContent = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    `PRODID:-//${NEGOCIO_CONFIG.nombre}//Turnos Web//ES`,
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-    'BEGIN:VTIMEZONE',
-    'TZID:America/Bogota',
-    'X-LIC-LOCATION:America/Bogota',
-    'BEGIN:STANDARD',
-    'TZOFFSETFROM:-0500',
-    'TZOFFSETTO:-0500',
-    'TZNAME:COT',
-    'DTSTART:19700101T000000',
-    'END:STANDARD',
-    'END:VTIMEZONE',
-    'BEGIN:VEVENT',
-    `UID:${reserva.id || `${reserva.fecha}-${reserva.hora}`}@barberia.local`,
-    `DTSTAMP:${formatoStamp(new Date())}`,
-    `DTSTART;TZID=America/Bogota:${inicioLocal}`,
-    `DTEND;TZID=America/Bogota:${finLocal}`,
-    `SUMMARY:${resumenIcs}`,
-    `DESCRIPTION:${descripcionIcs}`,
-    `LOCATION:${ubicacionIcs}`,
-    'STATUS:CONFIRMED',
-    'END:VEVENT',
-    'END:VCALENDAR'
-  ].join('\r\n');
-
-  const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  const horaArchivo = String(reserva.hora || '').replace(/:/g, '').slice(0, 4);
-  link.download = `Turno-FrankBarber-${reserva.fecha}-${horaArchivo}.ics`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
-
-  mostrarToast('Archivo de calendario (.ics) descargado.', 'success');
 }
 
 /**
