@@ -1,4 +1,4 @@
-const CACHE_NAME = 'frankbarber-cache-v55';
+const CACHE_NAME = 'frankbarber-cache-v58';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
