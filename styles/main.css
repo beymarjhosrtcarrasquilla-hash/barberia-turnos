@@ -1124,7 +1124,19 @@ footer {
 }
 
 .turno-card.completado {
-  border-left-color: var(--success);
+  border-left-color: rgba(248, 250, 252, 0.72);
+  background: rgba(255, 255, 255, 0.02);
+  opacity: 0.78;
+}
+
+.turno-card.completado .turno-hora,
+.turno-card.completado .turno-client-name,
+.turno-card.completado .turno-service-name,
+.turno-card.completado .turno-service-meta {
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: rgba(248, 250, 252, 0.45);
+  color: var(--text-muted);
 }
 
 .turno-card.cancelado {
@@ -1260,8 +1272,9 @@ footer {
 
 .tag-badge.completado {
   color: #f8fafc;
-  background: rgba(59, 130, 246, 0.22);
-  border-color: rgba(59, 130, 246, 0.45);
+  background: rgba(248, 250, 252, 0.16);
+  border-color: rgba(248, 250, 252, 0.48);
+  font-weight: 700;
 }
 
 .tag-badge.cancelado {
@@ -1303,14 +1316,32 @@ footer {
 
 .action-atendido {
   color: #f8fafc;
-  border-color: rgba(59, 130, 246, 0.5);
-  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(59, 130, 246, 0.65);
+  background: rgba(29, 78, 216, 0.28);
+}
+
+.action-atendido:hover {
+  border-color: rgba(96, 165, 250, 0.9);
+  background: rgba(29, 78, 216, 0.42);
 }
 
 .action-whatsapp {
   color: #60a5fa;
   border-color: rgba(59, 130, 246, 0.45);
   background: rgba(59, 130, 246, 0.1);
+}
+
+.action-maps {
+  color: #f8fafc;
+  border-color: rgba(239, 68, 68, 0.52);
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.22), rgba(37, 99, 235, 0.22));
+  font-weight: 600;
+}
+
+.action-maps:hover {
+  color: #ffffff;
+  border-color: rgba(96, 165, 250, 0.85);
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.36), rgba(37, 99, 235, 0.36));
 }
 
 .action-cancelar {
@@ -1725,9 +1756,15 @@ footer {
 }
 
 .action-pendiente {
-  color: #60a5fa;
-  border-color: rgba(59, 130, 246, 0.45);
-  background: rgba(59, 130, 246, 0.1);
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 184, 0.45);
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.action-pendiente:hover {
+  color: #ffffff;
+  border-color: rgba(248, 250, 252, 0.7);
+  background: rgba(148, 163, 184, 0.24);
 }
 
 /* ==========================================================================
@@ -3750,6 +3787,12 @@ body.has-bottom-nav {
   background: rgba(220, 38, 38, 0.16);
   color: #fecaca;
   border: 1px solid rgba(239, 68, 68, 0.4);
+}
+
+.cliente-badge-manual {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
 .cliente-acciones {

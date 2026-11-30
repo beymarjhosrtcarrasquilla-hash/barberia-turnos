@@ -18,7 +18,8 @@ const STORAGE_KEYS = {
   ESTADO_BARBERO: 'frankbarber_estado_barbero_v1',
   COLA_PRIORITARIA: 'frankbarber_cola_prioritaria_v1',
   HORARIO_SEMANAL: 'frankbarber_horario_semanal_v1',
-  CLIENTES_FIELES: 'frankbarber_clientes_fieles_v1'
+  CLIENTES_FIELES: 'frankbarber_clientes_fieles_v1',
+  CLIENTES_MANUALES: 'frankbarber_clientes_manuales_v1'
 };
 
 const FECHA_SENTINEL_INACTIVO = '1900-01-01';
@@ -101,6 +102,53 @@ function humanizarServicioSlug(slug) {
     .join(' ');
 }
 
+function extraerUbicacionDomicilio(data = {}) {
+  const latRaw = data.domicilio_lat ?? data.domicilioLat ?? data.lat;
+  const lngRaw = data.domicilio_lng ?? data.domicilioLng ?? data.lng;
+  const lat = latRaw !== null && latRaw !== undefined && latRaw !== '' ? Number(latRaw) : NaN;
+  const lng = lngRaw !== null && lngRaw !== undefined && lngRaw !== '' ? Number(lngRaw) : NaN;
+  const coordsValidas = Number.isFinite(lat)
+    && Number.isFinite(lng)
+    && !(lat === 0 && lng === 0)
+    && Math.abs(lat) <= 90
+    && Math.abs(lng) <= 180;
+
+  return {
+    domicilioLat: coordsValidas ? lat : null,
+    domicilioLng: coordsValidas ? lng : null,
+    domicilioMapsUrl: String(data.domicilio_maps_url || data.domicilioMapsUrl || data.maps_url || data.mapsUrl || '').trim()
+  };
+}
+
+/**
+ * Construye el enlace seguro a Google Maps para una reserva a domicilio.
+ * Prioriza enlace Maps explícito, luego coordenadas (lat,lng) y por último dirección escrita en Cali, Colombia.
+ */
+export function construirUrlMapsDomicilio(reserva = {}) {
+  if (!reserva || reserva.modalidad !== 'domicilio') return '';
+
+  const ubicacion = extraerUbicacionDomicilio(reserva);
+  if (/^https?:\/\/(www\.)?(google\.[^/]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(ubicacion.domicilioMapsUrl)) {
+    return ubicacion.domicilioMapsUrl;
+  }
+
+  if (ubicacion.domicilioLat !== null && ubicacion.domicilioLng !== null) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${ubicacion.domicilioLat},${ubicacion.domicilioLng}`)}`;
+  }
+
+  const direccion = String(reserva.domicilioDireccion || reserva.domicilio_direccion || '').trim();
+  if (/^https?:\/\/(www\.)?(google\.[^/]+\/maps|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(direccion)) {
+    return direccion;
+  }
+
+  if (direccion) {
+    const query = /cali/i.test(direccion) ? direccion : `${direccion}, Cali, Colombia`;
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+  }
+
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Cali, Colombia')}`;
+}
+
 function normalizarConsultaReserva(data = {}) {
   const servicioId = data.servicio_id || data.servicioId || '';
   const s = buscarServicioPorId(servicioId) || {};
@@ -117,6 +165,7 @@ function normalizarConsultaReserva(data = {}) {
     || data.servicioNombre
     || humanizarServicioSlug(servicioId)
     || 'Servicio';
+  const ubicacion = extraerUbicacionDomicilio(data);
 
   return {
     id: data.id,
@@ -133,7 +182,10 @@ function normalizarConsultaReserva(data = {}) {
     modalidad,
     domicilioDireccion: data.domicilio_direccion || data.domicilioDireccion || '',
     domicilioDistanciaKm,
-    domicilioRecargo
+    domicilioRecargo,
+    domicilioLat: ubicacion.domicilioLat,
+    domicilioLng: ubicacion.domicilioLng,
+    domicilioMapsUrl: ubicacion.domicilioMapsUrl
   };
 }
 
@@ -624,6 +676,7 @@ export function crearReserva(datos, estadoInicial = 'pendiente') {
   const modalidad = datos.modalidad === 'domicilio' ? 'domicilio' : 'barberia';
   const domicilioDistanciaKm = modalidad === 'domicilio' ? Math.max(0, Number(datos.domicilioDistanciaKm) || 0) : 0;
   const domicilioRecargo = modalidad === 'domicilio' ? calcularRecargoDomicilio(domicilioDistanciaKm) : 0;
+  const ubicacion = modalidad === 'domicilio' ? extraerUbicacionDomicilio(datos) : { domicilioLat: null, domicilioLng: null, domicilioMapsUrl: '' };
 
   const nuevaReserva = {
     id: nuevoId,
@@ -643,6 +696,9 @@ export function crearReserva(datos, estadoInicial = 'pendiente') {
     domicilioDireccion: modalidad === 'domicilio' ? (datos.domicilioDireccion || '') : '',
     domicilioDistanciaKm,
     domicilioRecargo,
+    domicilioLat: ubicacion.domicilioLat,
+    domicilioLng: ubicacion.domicilioLng,
+    domicilioMapsUrl: ubicacion.domicilioMapsUrl,
     creadoEn: new Date().toISOString()
   };
 
@@ -831,6 +887,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     const modalidad = row.modalidad === 'domicilio' ? 'domicilio' : 'barberia';
     const domicilioDistanciaKm = Number(row.domicilio_distancia_km) || 0;
     const domicilioRecargo = modalidad === 'domicilio' ? (Number(row.domicilio_recargo) || calcularRecargoDomicilio(domicilioDistanciaKm)) : 0;
+    const ubicacion = modalidad === 'domicilio' ? extraerUbicacionDomicilio(row) : { domicilioLat: null, domicilioLng: null, domicilioMapsUrl: '' };
     return {
       id: row.id,
       codigo: row.codigo,
@@ -849,6 +906,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       domicilioDireccion: row.domicilio_direccion || '',
       domicilioDistanciaKm,
       domicilioRecargo,
+      domicilioLat: ubicacion.domicilioLat,
+      domicilioLng: ubicacion.domicilioLng,
+      domicilioMapsUrl: ubicacion.domicilioMapsUrl,
       creadoEn: row.creado_en
     };
   };
@@ -1250,7 +1310,10 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo actualizar el turno.'));
       const rows = await r.json();
-      return Array.isArray(rows) && rows[0] ? enriquecerReserva(rows[0]) : null;
+      if (!Array.isArray(rows) || !rows[0]) {
+        throw new Error('No se encontró el turno o no tienes permisos para actualizarlo.');
+      }
+      return enriquecerReserva(rows[0]);
     },
 
     async actualizarEstadoReserva(id, nuevoEstado) {
@@ -1403,7 +1466,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       return true;
     },
 
-    async obtenerClientesFieles() {
+    async obtenerUserMetadataMapa(campo) {
       const token = await asegurarTokenBarbero();
       const sesion = leerSesion();
       const r = await fetch(`${baseUrl}/auth/v1/user`, {
@@ -1411,18 +1474,18 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
         headers: buildHeaders(token)
       });
       if (!r.ok) {
-        const meta = sesion?.user?.user_metadata?.clientes_fieles;
+        const meta = sesion?.user?.user_metadata?.[campo];
         return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
       }
       const user = await r.json();
       if (sesion && user) {
         guardarSesion({ ...sesion, user });
       }
-      const meta = user?.user_metadata?.clientes_fieles;
+      const meta = user?.user_metadata?.[campo];
       return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
     },
 
-    async guardarClientesFieles(mapaFieles) {
+    async guardarUserMetadataMapa(campo, mapa, mensajeError) {
       const token = await asegurarTokenBarbero();
       const sesion = leerSesion();
       const r = await fetch(`${baseUrl}/auth/v1/user`, {
@@ -1431,16 +1494,40 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
         body: JSON.stringify({
           data: {
             ...(sesion?.user?.user_metadata || {}),
-            clientes_fieles: mapaFieles
+            [campo]: mapa
           }
         })
       });
-      if (!r.ok) throw new Error(await parseError(r, 'No se pudo guardar la lista de clientes fieles.'));
+      if (!r.ok) throw new Error(await parseError(r, mensajeError));
       const updatedUser = await r.json();
       if (sesion && updatedUser) {
         guardarSesion({ ...sesion, user: updatedUser });
       }
-      return mapaFieles;
+      return mapa;
+    },
+
+    async obtenerClientesFieles() {
+      return this.obtenerUserMetadataMapa('clientes_fieles');
+    },
+
+    async guardarClientesFieles(mapaFieles) {
+      return this.guardarUserMetadataMapa(
+        'clientes_fieles',
+        mapaFieles,
+        'No se pudo guardar la lista de clientes fieles.'
+      );
+    },
+
+    async obtenerClientesManuales() {
+      return this.obtenerUserMetadataMapa('clientes_manuales');
+    },
+
+    async guardarClientesManuales(mapaManuales) {
+      return this.guardarUserMetadataMapa(
+        'clientes_manuales',
+        mapaManuales,
+        'No se pudo guardar la lista de clientes manuales.'
+      );
     },
 
     async alternarBloqueoHora(fecha, hora, bloquear) {
@@ -1885,6 +1972,83 @@ export async function alternarClienteFielAsync({ clave, nombre = '', telefono = 
     await adaptador.guardarClientesFieles(siguiente);
   }
   return guardarClientesFielesLocal(siguiente);
+}
+
+function normalizarMapaClientesManuales(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const limpio = {};
+  Object.entries(raw).forEach(([clave, val]) => {
+    const k = sanitizarTexto(clave, 80);
+    if (!k || !val || typeof val !== 'object') return;
+    const nombre = sanitizarTexto(val.nombre || '', 60);
+    const telefono = normalizarTelefonoCO(val.telefono || k) || sanitizarTexto(val.telefono || '', 25);
+    if (!nombre || !telefono) return;
+    limpio[k] = {
+      nombre,
+      telefono,
+      creadoEn: sanitizarTexto(val.creadoEn || '', 40) || new Date().toISOString()
+    };
+  });
+  return limpio;
+}
+
+export function obtenerClientesManualesLocal() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.CLIENTES_MANUALES);
+    if (!raw) return {};
+    return normalizarMapaClientesManuales(JSON.parse(raw));
+  } catch (_) {
+    return {};
+  }
+}
+
+function guardarClientesManualesLocal(mapa) {
+  const norm = normalizarMapaClientesManuales(mapa);
+  try {
+    localStorage.setItem(STORAGE_KEYS.CLIENTES_MANUALES, JSON.stringify(norm));
+  } catch (_) {}
+  return norm;
+}
+
+export async function sincronizarClientesManualesAsync() {
+  if (!esModoSupabase()) {
+    return obtenerClientesManualesLocal();
+  }
+  try {
+    const remoto = await adaptador.obtenerClientesManuales();
+    return guardarClientesManualesLocal(remoto);
+  } catch (err) {
+    console.warn('No se pudo sincronizar clientes manuales:', err.message);
+    return obtenerClientesManualesLocal();
+  }
+}
+
+/**
+ * Registra o actualiza un cliente manual (nombre y teléfono) en la libreta del barbero.
+ */
+export async function guardarClienteManualAsync({ nombre, telefono }) {
+  const nombreLimpio = sanitizarTexto(nombre, 60);
+  if (!RE_NOMBRE.test(nombreLimpio)) {
+    throw new Error('Nombre inválido: use 2 a 60 letras (sin números ni símbolos).');
+  }
+  const telNorm = normalizarTelefonoCO(telefono);
+  if (!telNorm) {
+    throw new Error('Teléfono inválido: use un celular colombiano de 10 dígitos (3XXXXXXXXX) o con prefijo +57.');
+  }
+
+  const actual = obtenerClientesManualesLocal();
+  const registro = {
+    nombre: nombreLimpio,
+    telefono: telNorm,
+    creadoEn: actual[telNorm]?.creadoEn || new Date().toISOString()
+  };
+  const siguiente = { ...actual, [telNorm]: registro };
+
+  if (esModoSupabase()) {
+    await adaptador.guardarClientesManuales(siguiente);
+  }
+  const guardado = guardarClientesManualesLocal(siguiente);
+  return { clave: telNorm, cliente: guardado[telNorm] || registro, mapa: guardado };
 }
 
 /**

@@ -46,6 +46,9 @@ import {
   obtenerClientesFielesLocal,
   sincronizarClientesFielesAsync,
   alternarClienteFielAsync,
+  obtenerClientesManualesLocal,
+  sincronizarClientesManualesAsync,
+  guardarClienteManualAsync,
   formatearCOP,
   generarSlotsDisponibles,
   verificarPinBarbero,
@@ -55,6 +58,7 @@ import {
   escaparHTML,
   guardarSesionBarbero,
   inicializarContactoNegocio,
+  construirUrlMapsDomicilio,
   inicializarModalSoporte,
   registrarServiceWorkerActualizable
 } from './storage.js';
@@ -296,7 +300,8 @@ async function verificarAutenticacion() {
     await Promise.all([
       cargarServiciosAsync({ incluirInactivos: true }),
       sincronizarHorarioSemanalAsync(),
-      sincronizarClientesFielesAsync()
+      sincronizarClientesFielesAsync(),
+      sincronizarClientesManualesAsync()
     ]);
     poblarSelectServiciosManual();
     renderizarServiciosBarbero();
@@ -1052,23 +1057,33 @@ function renderizarSolicitudesPendientes(solicitudes) {
     card.className = 'solicitud-card';
     const fechaLabel = formatearEtiquetaFechaSolicitud(s.fecha);
     const esPrioritario = esTurnoColaPrioritaria(s);
+    const esDomicilio = s.modalidad === 'domicilio';
+    const totalSolicitud = (Number(s.precio) || 0) + (esDomicilio ? (Number(s.domicilioRecargo) || 0) : 0);
+    const mapsUrl = esDomicilio ? construirUrlMapsDomicilio(s) : '';
 
     card.innerHTML = `
       <div class="solicitud-info">
         <div class="solicitud-top">
           <span class="solicitud-cliente">${esc(s.cliente)}</span>
           <span class="tag-badge pendiente">pendiente</span>
+          ${esDomicilio ? '<span class="tag-badge domicilio">🛵 Domicilio</span>' : ''}
           ${esPrioritario ? '<span class="tag-badge prioridad">⏳ En espera (turno inactivo)</span>' : ''}
           <span class="solicitud-fecha-badge">📅 ${esc(fechaLabel)} · ⏰ ${esc(s.hora)}</span>
         </div>
         <div class="solicitud-meta">
-          <span>✂️ ${esc(s.servicioNombre)} (${esc(formatearCOP(s.precio))} · ${esc(s.duracionMinutos || 30)} min)</span> ·
+          <span>✂️ ${esc(s.servicioNombre)} (${esc(formatearCOP(totalSolicitud))} · ${esc(s.duracionMinutos || 30)} min)</span> ·
           <span>📞 ${esc(s.telefono)}</span>
         </div>
+        ${esDomicilio && s.domicilioDireccion ? `<p class="solicitud-nota">📍 ${esc(s.domicilioDireccion)} (${Number(s.domicilioDistanciaKm || 0).toFixed(1)} km · +${esc(formatearCOP(s.domicilioRecargo || 0))})</p>` : ''}
         ${s.notas ? `<p class="solicitud-nota">${esc(s.notas)}</p>` : ''}
       </div>
 
       <div class="solicitud-actions">
+        ${mapsUrl ? `
+          <a href="${esc(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-maps" title="Abrir ubicación del domicilio en Google Maps">
+            📍 Ver en Maps
+          </a>
+        ` : ''}
         <button type="button" class="nav-btn action-btn btn-solicitud-confirmar" data-sol-action="confirmar">
           ✓ Confirmar
         </button>
@@ -1171,11 +1186,12 @@ function renderizarListaTurnos(turnos) {
 
     const esDomicilio = t.modalidad === 'domicilio';
     const totalTurno = (Number(t.precio) || 0) + (esDomicilio ? (Number(t.domicilioRecargo) || 0) : 0);
+    const mapsUrl = esDomicilio ? construirUrlMapsDomicilio(t) : '';
     const fechaTag = estadoPanel.alcance === 'todos'
       ? ` · ${formatearEtiquetaFechaSolicitud(t.fecha)}`
       : '';
     const etiquetasEstado = {
-      completado: 'Completado',
+      completado: '✓ Completado',
       confirmado: 'Confirmado',
       pendiente: 'Pendiente',
       cancelado: 'Cancelado'
@@ -1208,7 +1224,7 @@ function renderizarListaTurnos(turnos) {
 
       <div class="turno-actions">
         ${estadoSeguro !== 'completado' && estadoSeguro !== 'cancelado' ? `
-          <button type="button" class="nav-btn action-btn action-atendido" data-action="completar" data-id="${idSeguro}" title="Marcar como completado y sumar a Caja del Día">
+          <button type="button" class="nav-btn action-btn action-atendido" data-action="completar" data-id="${idSeguro}" aria-pressed="false" title="Marcar como completado y sumar a Caja del Día">
             ✓ Completar
           </button>
           <button type="button" class="nav-btn action-btn action-editar" data-action="editar-horario" data-id="${idSeguro}" title="Editar fecha, hora o duración de la cita">
@@ -1217,9 +1233,15 @@ function renderizarListaTurnos(turnos) {
         ` : ''}
 
         ${estadoSeguro === 'completado' ? `
-          <button type="button" class="nav-btn action-btn action-pendiente" data-action="pendiente" data-id="${idSeguro}" title="Revertir a estado no completado">
-            ↺ No completado
+          <button type="button" class="nav-btn action-btn action-pendiente" data-action="pendiente" data-id="${idSeguro}" aria-pressed="true" title="Revertir a estado no completado (confirmado)">
+            ↺ Marcar no completado
           </button>
+        ` : ''}
+
+        ${mapsUrl ? `
+          <a href="${esc(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="nav-btn action-btn action-maps" title="Abrir ubicación del domicilio en Google Maps">
+            📍 Ver en Maps
+          </a>
         ` : ''}
 
         ${telWa ? `
@@ -1249,7 +1271,10 @@ function renderizarListaTurnos(turnos) {
       btnComp.addEventListener('click', async () => {
         btnComp.disabled = true;
         try {
-          await actualizarEstadoReservaAsync(t.id, 'completado');
+          const actualizada = await actualizarEstadoReservaAsync(t.id, 'completado');
+          if (actualizada) {
+            todasReservasCache = todasReservasCache.map((r) => String(r.id) === String(t.id) ? { ...r, ...actualizada, estado: 'completado' } : r);
+          }
           mostrarToast(`Turno de ${t.cliente} marcado como completado.`, 'success');
           await cargarTurnos();
         } catch (err) {
@@ -1269,7 +1294,10 @@ function renderizarListaTurnos(turnos) {
       btnPend.addEventListener('click', async () => {
         btnPend.disabled = true;
         try {
-          await actualizarEstadoReservaAsync(t.id, 'confirmado');
+          const actualizada = await actualizarEstadoReservaAsync(t.id, 'confirmado');
+          if (actualizada) {
+            todasReservasCache = todasReservasCache.map((r) => String(r.id) === String(t.id) ? { ...r, ...actualizada, estado: 'confirmado' } : r);
+          }
           mostrarToast(`Turno de ${t.cliente} marcado como no completado.`, 'info');
           await cargarTurnos();
         } catch (err) {
@@ -3378,7 +3406,15 @@ function calcularFrecuenciaCliente(visitasValidas = []) {
   const totalValidas = ordenadas.length;
   const completadas = ordenadas.filter((r) => r.estado === 'completado').length;
 
-  if (totalValidas <= 1) {
+  if (totalValidas === 0) {
+    return {
+      diasPromedio: null,
+      etiqueta: 'Sin visitas aún',
+      esRecurrenteSugerido: false
+    };
+  }
+
+  if (totalValidas === 1) {
     return {
       diasPromedio: null,
       etiqueta: '1 visita registrada / ocasional',
@@ -3422,7 +3458,7 @@ function calcularFrecuenciaCliente(visitasValidas = []) {
   };
 }
 
-function consolidarClientesDesdeReservas(reservas = [], mapaFieles = {}) {
+function consolidarClientesDesdeReservas(reservas = [], mapaFieles = {}, mapaManuales = {}) {
   const mapa = new Map();
 
   reservas.forEach((r) => {
@@ -3434,7 +3470,9 @@ function consolidarClientesDesdeReservas(reservas = [], mapaFieles = {}) {
         nombre: String(r.cliente || 'Cliente').trim(),
         telefono: normalizarTelefonoCO(r.telefono) || String(r.telefono || '').trim(),
         citas: [],
-        ultimaFechaCita: ''
+        ultimaFechaCita: '',
+        esManual: false,
+        creadoEn: ''
       };
       mapa.set(clave, entry);
     }
@@ -3451,6 +3489,31 @@ function consolidarClientesDesdeReservas(reservas = [], mapaFieles = {}) {
     }
   });
 
+  Object.entries(mapaManuales || {}).forEach(([clave, reg]) => {
+    if (!reg || typeof reg !== 'object') return;
+    const tel = normalizarTelefonoCO(reg.telefono || clave) || String(reg.telefono || '').trim();
+    const claveReal = tel || clave;
+    const existing = mapa.get(claveReal);
+    if (existing) {
+      existing.esManual = true;
+      if (!existing.nombre || existing.nombre === 'Cliente') {
+        existing.nombre = String(reg.nombre || 'Cliente').trim();
+      }
+      if (!existing.telefono && tel) existing.telefono = tel;
+      if (!existing.creadoEn && reg.creadoEn) existing.creadoEn = reg.creadoEn;
+    } else {
+      mapa.set(claveReal, {
+        clave: claveReal,
+        nombre: String(reg.nombre || 'Cliente').trim() || 'Cliente',
+        telefono: tel,
+        citas: [],
+        ultimaFechaCita: '',
+        esManual: true,
+        creadoEn: reg.creadoEn || ''
+      });
+    }
+  });
+
   const clientes = [];
   mapa.forEach((entry) => {
     const citasDesc = [...entry.citas].sort((a, b) =>
@@ -3459,7 +3522,8 @@ function consolidarClientesDesdeReservas(reservas = [], mapaFieles = {}) {
     );
     const citasNoCanceladas = citasDesc.filter((r) => r.estado !== 'cancelado');
     const completadas = citasDesc.filter((r) => r.estado === 'completado').length;
-    const ultimaVisita = (citasNoCanceladas[0] || citasDesc[0])?.fecha || '';
+    const ultimaVisita = (citasNoCanceladas[0] || citasDesc[0])?.fecha
+      || (entry.creadoEn ? String(entry.creadoEn).slice(0, 10) : '');
     const frecuencia = calcularFrecuenciaCliente(citasNoCanceladas);
     const registroFiel = mapaFieles[entry.clave] || null;
     const esFiel = Boolean(registroFiel);
@@ -3476,6 +3540,7 @@ function consolidarClientesDesdeReservas(reservas = [], mapaFieles = {}) {
       ultimaVisita,
       frecuencia,
       esFiel,
+      esManual: Boolean(entry.esManual),
       marcadoFielEn: registroFiel?.marcadoEn || null,
       esSugerido
     });
@@ -3556,6 +3621,60 @@ function configurarEventosClientes() {
       }
     });
   }
+
+  const btnAbrirClienteManual = document.getElementById('btnAgregarClienteManual');
+  const modalClienteManual = document.getElementById('modalClienteManual');
+  const btnCerrarClienteManual = document.getElementById('btnCerrarModalClienteManual');
+  const formClienteManual = document.getElementById('formClienteManual');
+  const inputNombreManual = document.getElementById('clienteManualNombre');
+  const inputTelefonoManual = document.getElementById('clienteManualTelefono');
+  const btnGuardarClienteManual = document.getElementById('btnGuardarClienteManual');
+
+  const cerrarModalClienteManual = () => {
+    if (modalClienteManual) modalClienteManual.classList.remove('active');
+  };
+
+  if (btnAbrirClienteManual && modalClienteManual) {
+    btnAbrirClienteManual.addEventListener('click', () => {
+      if (formClienteManual) formClienteManual.reset();
+      modalClienteManual.classList.add('active');
+      if (inputNombreManual) inputNombreManual.focus();
+    });
+  }
+
+  if (btnCerrarClienteManual) {
+    btnCerrarClienteManual.addEventListener('click', cerrarModalClienteManual);
+  }
+
+  if (modalClienteManual) {
+    modalClienteManual.addEventListener('click', (e) => {
+      if (e.target === modalClienteManual) cerrarModalClienteManual();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && modalClienteManual.classList.contains('active')) {
+        cerrarModalClienteManual();
+      }
+    });
+  }
+
+  if (formClienteManual) {
+    formClienteManual.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nombre = inputNombreManual ? inputNombreManual.value : '';
+      const telefono = inputTelefonoManual ? inputTelefonoManual.value : '';
+      if (btnGuardarClienteManual) btnGuardarClienteManual.disabled = true;
+      try {
+        const res = await guardarClienteManualAsync({ nombre, telefono });
+        cerrarModalClienteManual();
+        renderizarClientes();
+        mostrarToast(`Cliente "${res.cliente.nombre}" agregado.`, 'success');
+      } catch (err) {
+        mostrarToast(err?.message || 'No se pudo guardar el cliente.', 'error');
+      } finally {
+        if (btnGuardarClienteManual) btnGuardarClienteManual.disabled = false;
+      }
+    });
+  }
 }
 
 function renderizarClientes() {
@@ -3568,7 +3687,8 @@ function renderizarClientes() {
   if (!lista) return;
 
   const mapaFieles = obtenerClientesFielesLocal();
-  const todosClientes = consolidarClientesDesdeReservas(todasReservasCache, mapaFieles);
+  const mapaManuales = obtenerClientesManualesLocal();
+  const todosClientes = consolidarClientesDesdeReservas(todasReservasCache, mapaFieles, mapaManuales);
 
   const totalFieles = todosClientes.filter((c) => c.esFiel).length;
   const totalSugeridos = todosClientes.filter((c) => c.esSugerido).length;
@@ -3635,6 +3755,9 @@ function renderizarClientes() {
     const badgeSugerido = c.esSugerido
       ? '<span class="cliente-badge cliente-badge-sugerido" title="Sugerencia por recurrencia: revisa si deseas marcarlo manualmente">Recurrente</span>'
       : '';
+    const badgeManual = c.esManual && c.totalCitas === 0
+      ? '<span class="cliente-badge cliente-badge-manual" title="Agregado manualmente">Manual</span>'
+      : '';
 
     const historialHtml = abierto
       ? `<div class="cliente-historial-lista">
@@ -3664,6 +3787,7 @@ function renderizarClientes() {
               <h3 class="cliente-nombre">${esc(c.nombre)}</h3>
               ${badgeEstado}
               ${badgeSugerido}
+              ${badgeManual}
             </div>
             <div class="cliente-compact-sub">
               ${c.telefono ? `<a href="${telHref}">${esc(c.telefono)}</a>` : '<span>Sin teléfono</span>'}
@@ -3694,7 +3818,8 @@ function renderizarClientes() {
               data-action="toggle-historial"
               data-clave="${esc(c.clave)}"
               aria-expanded="${abierto ? 'true' : 'false'}"
-              title="Ver historial de citas"
+              title="${c.totalCitas === 0 ? 'Sin citas registradas' : 'Ver historial de citas'}"
+              ${c.totalCitas === 0 ? 'disabled' : ''}
             >
               ${abierto ? '▴' : `▾ ${c.totalCitas}`}
             </button>
