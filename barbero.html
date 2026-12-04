@@ -41,7 +41,7 @@
         <span class="brand-title">Frank Barber <span class="brand-sep" aria-hidden="true">•</span> Barbero</span>
       </div>
       <nav class="nav-links" aria-label="Acciones del portal">
-        <a href="./index.html" class="nav-btn">
+        <a id="linkVolverClientes" href="./index.html" class="nav-btn">
           ← Clientes
         </a>
         <button type="button" id="btnEstadoBarbero" class="barbero-status-pill is-activo" style="display: none;" aria-pressed="true" title="Cambiar disponibilidad en vivo (Activo / Inactivo)">
@@ -71,6 +71,11 @@
       </nav>
     </div>
   </header>
+
+  <div id="qaBarberoBanner" class="qa-mode-banner" hidden role="status">
+    🧪 <strong>CUENTA DE PRUEBAS (Sandbox QA)</strong> — Entorno aislado; no afecta a Frank.
+    <a href="https://fran-barbe.pages.dev/?modo=pruebas" target="_blank" rel="noopener noreferrer" class="qa-banner-link">Abrir portal clientes QA →</a>
+  </div>
 
   <!-- PANTALLA DE ACCESO DEL BARBERO (Supabase Auth / PIN local) -->
   <section id="authSection" style="display: none; padding: 60px 20px;">
@@ -813,25 +818,6 @@
           </button>
         </div>
       </form>
-
-      <div id="waRoutingSection" hidden>
-        <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 18px 0;">
-
-        <div>
-          <h3 style="font-size: 0.95rem; margin-bottom: 8px;">Enrutamiento de WhatsApp (Clientes)</h3>
-          <p id="waActivoEstado" class="field-hint" style="margin-bottom: 10px; font-weight: 600;">
-            Activo: Producción Frank (+57 316 1778220)
-          </p>
-          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
-            <button type="button" class="nav-btn" id="btnWaModoQa" data-wa-rol="qa">
-              🧪 Pruebas Beymar (+57 321 6261452)
-            </button>
-            <button type="button" class="nav-btn" id="btnWaModoProd" data-wa-rol="produccion">
-              💈 Producción Frank (+57 316 1778220)
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -940,7 +926,7 @@
   <!-- Pie de Página -->
   <footer>
     <div class="container">
-      <p>© 2026 Frank Barber • Cali, Colombia • Panel de Gestión de Turnos • <a href="./index.html" style="text-decoration: underline;">← Portal Clientes</a> • <a data-negocio-wa href="https://wa.me/573161778220" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">WhatsApp</a> • <a data-negocio-ig href="https://www.instagram.com/la_frank69/" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Instagram</a> • <button type="button" id="btnAbrirSoporte" style="background: none; border: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; padding: 0;">Soporte / Reportar falla</button></p>
+      <p>© 2026 Frank Barber • Cali, Colombia • Panel de Gestión de Turnos • <a id="footerLinkClientes" href="./index.html" style="text-decoration: underline;">← Portal Clientes</a> • <a data-negocio-wa href="https://wa.me/573161778220" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">WhatsApp</a> • <a data-negocio-ig href="https://www.instagram.com/la_frank69/" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Instagram</a> • <button type="button" id="btnAbrirSoporte" style="background: none; border: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; padding: 0;">Soporte / Reportar falla</button></p>
     </div>
   </footer>
 

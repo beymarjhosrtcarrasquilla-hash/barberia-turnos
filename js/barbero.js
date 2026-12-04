@@ -29,7 +29,7 @@ import {
   procesarRecuperacionPasswordHashAsync,
   obtenerWhatsappActivo,
   sincronizarWhatsappActivoAsync,
-  cambiarWhatsappActivoAsync,
+  obtenerUrlPortalPorRol,
   obtenerEstadoBarberoAsync,
   cambiarEstadoBarberoAsync,
   obtenerVentanaColaPrioritaria,
@@ -215,8 +215,38 @@ async function copiarTextoAlPortapapeles(texto) {
   if (!copiado) throw new Error('execCommand copy failed');
 }
 
+function esBarberoQaActual() {
+  const email = (obtenerBarberoActualSupabase()?.email || '').trim().toLowerCase();
+  return email === 'barbero.prueba@frankbarber.local';
+}
+
+function obtenerUrlPortalClientesActual() {
+  return obtenerUrlPortalPorRol(esBarberoQaActual() ? 'qa' : 'produccion');
+}
+
+function sincronizarEnlacesPortalCuenta() {
+  const esQa = esBarberoQaActual();
+  const urlClientes = obtenerUrlPortalClientesActual();
+  const hrefLocal = esQa ? './index.html?modo=pruebas' : './index.html';
+
+  const qaBanner = document.getElementById('qaBarberoBanner');
+  if (qaBanner) qaBanner.hidden = !esQa;
+
+  const linkHeader = document.getElementById('linkVolverClientes');
+  if (linkHeader) linkHeader.href = hrefLocal;
+
+  const linkFooter = document.getElementById('footerLinkClientes');
+  if (linkFooter) linkFooter.href = hrefLocal;
+
+  const btnPortalCuenta = document.getElementById('btnCuentaPortalCliente');
+  if (btnPortalCuenta) btnPortalCuenta.href = urlClientes;
+
+  const urlTexto = document.getElementById('cuentaPortalUrlTexto');
+  if (urlTexto) urlTexto.textContent = urlClientes;
+}
+
 async function compartirEnlacePortalClientes() {
-  const urlClientes = NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev';
+  const urlClientes = obtenerUrlPortalClientesActual();
   if (navigator.share) {
     try {
       await navigator.share({
@@ -238,7 +268,6 @@ async function compartirEnlacePortalClientes() {
 }
 
 function configurarCompartirClientes() {
-  const urlClientes = NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev';
   const btnCopiar = document.getElementById('btnCopiarEnlace');
   if (!btnCopiar) return;
 
@@ -247,6 +276,7 @@ function configurarCompartirClientes() {
   let timerFeedback = null;
 
   btnCopiar.addEventListener('click', async () => {
+    const urlClientes = obtenerUrlPortalClientesActual();
     try {
       await copiarTextoAlPortapapeles(urlClientes);
       mostrarToast('¡Link copiado! Pégalo en tu historia o chat', 'success');
@@ -302,8 +332,10 @@ async function verificarAutenticacion() {
     authSection.style.display = 'none';
     adminContent.style.display = 'block';
     actualizarCabeceraBarbero(true);
+    sincronizarEnlacesPortalCuenta();
     if (fechaFiltroInput) fechaFiltroInput.value = estadoPanel.fechaActual;
     actualizarTextoFechaTitulo();
+    await sincronizarWhatsappActivoAsync();
     await Promise.all([
       cargarServiciosAsync({ incluirInactivos: true }),
       sincronizarHorarioSemanalAsync(),
@@ -321,6 +353,7 @@ async function verificarAutenticacion() {
     detenerNotificacionesTiempoReal();
     primeraCargaReservas = true;
     idsConocidosReservas.clear();
+    sincronizarEnlacesPortalCuenta();
     authSection.style.display = 'block';
     adminContent.style.display = 'none';
     actualizarCabeceraBarbero(false);
@@ -1076,6 +1109,22 @@ function renderizarSolicitudesPendientes(solicitudes) {
     const esDomicilio = s.modalidad === 'domicilio';
     const totalSolicitud = (Number(s.precio) || 0) + (esDomicilio ? (Number(s.domicilioRecargo) || 0) : 0);
     const mapsUrl = esDomicilio ? construirUrlMapsDomicilio(s) : '';
+    const conflictoConfirmado = todasReservasCache.find((r) =>
+      r.id !== s.id
+      && r.fecha === s.fecha
+      && r.hora === s.hora
+      && (r.estado === 'confirmado' || r.estado === 'completado')
+    );
+    const otrasPendientes = solicitudes.filter((r) =>
+      r.id !== s.id
+      && r.fecha === s.fecha
+      && r.hora === s.hora
+    ).length;
+    const avisoConflictoHtml = conflictoConfirmado
+      ? `<p class="solicitud-conflicto is-ocupado">⚠️ Ya tienes un turno confirmado a esta hora (${esc(conflictoConfirmado.cliente)}). Edita la hora o rechaza esta solicitud.</p>`
+      : (otrasPendientes > 0
+        ? `<p class="solicitud-conflicto is-compitiendo">ℹ️ Hay ${otrasPendientes + 1} solicitudes pendientes para esta hora; el cupo se bloqueará solo al confirmar una.</p>`
+        : '');
 
     card.innerHTML = `
       <div class="solicitud-info">
@@ -1092,6 +1141,7 @@ function renderizarSolicitudesPendientes(solicitudes) {
         </div>
         ${esDomicilio && s.domicilioDireccion ? `<p class="solicitud-nota">📍 ${esc(s.domicilioDireccion)} (${Number(s.domicilioDistanciaKm || 0).toFixed(1)} km · +${esc(formatearCOP(s.domicilioRecargo || 0))})</p>` : ''}
         ${limpiarUbicacionDeNotas(s.notas) ? `<p class="solicitud-nota">${esc(limpiarUbicacionDeNotas(s.notas))}</p>` : ''}
+        ${avisoConflictoHtml}
       </div>
 
       <div class="solicitud-actions">
@@ -2821,27 +2871,8 @@ function renderizarServiciosBarbero() {
   });
 }
 
-function actualizarUIWhatsappActivo() {
-  const wa = obtenerWhatsappActivo();
-  const actual = obtenerBarberoActualSupabase();
-  const esCuentaQa = (actual?.email || '').toLowerCase() === 'barbero.prueba@frankbarber.local';
-  const waSec = document.getElementById('waRoutingSection');
-  if (waSec) waSec.hidden = !esCuentaQa;
-
-  const estadoEl = document.getElementById('waActivoEstado');
-  const btnQa = document.getElementById('btnWaModoQa');
-  const btnProd = document.getElementById('btnWaModoProd');
-  const esProd = wa.rolPerfil === 'produccion';
-  if (estadoEl) {
-    estadoEl.textContent = esProd
-      ? `Activo: Producción Frank (${wa.telefonoVisible})`
-      : `Activo: Pruebas QA (${wa.telefonoVisible})`;
-  }
-  if (btnQa) btnQa.classList.toggle('primary', !esProd);
-  if (btnProd) btnProd.classList.toggle('primary', esProd);
-}
-
 async function cargarDatosCuentaBarbero() {
+  sincronizarEnlacesPortalCuenta();
   const nombreIn = document.getElementById('cuentaNombre');
   const emailIn = document.getElementById('cuentaEmail');
   const pistaIn = document.getElementById('cuentaPistaPassword');
@@ -2860,7 +2891,7 @@ async function cargarDatosCuentaBarbero() {
     if (perfil.email) emailIn.value = perfil.email;
     if (pistaIn) pistaIn.value = perfil.pista_password || '';
   }
-  actualizarUIWhatsappActivo();
+  sincronizarEnlacesPortalCuenta();
 }
 
 const DIAS_SEMANA_UI = [
@@ -2952,7 +2983,7 @@ function abrirModalQrPortal() {
   const modal = document.getElementById('modalQrPortal');
   const wrap = document.getElementById('qrCanvasWrap');
   const urlLabel = document.getElementById('qrPortalUrlLabel');
-  const urlClientes = NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev';
+  const urlClientes = obtenerUrlPortalClientesActual();
   if (!modal || !wrap) return;
   try {
     wrap.innerHTML = generarQRSvg(urlClientes, { size: 220, margin: 4 });
@@ -2996,9 +3027,7 @@ function descargarQrComoPng() {
 }
 
 function configurarEventosCuenta() {
-  const urlClientes = NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev';
-  const urlEl = document.getElementById('cuentaPortalUrlTexto');
-  if (urlEl) urlEl.textContent = urlClientes;
+  sincronizarEnlacesPortalCuenta();
 
   const btnCompartir = document.getElementById('btnCuentaCompartir');
   if (btnCompartir) {
@@ -3008,6 +3037,7 @@ function configurarEventosCuenta() {
   const btnWaLink = document.getElementById('btnCuentaWhatsappLink');
   if (btnWaLink) {
     btnWaLink.addEventListener('click', () => {
+      const urlClientes = obtenerUrlPortalClientesActual();
       const texto = encodeURIComponent(`Reserva tu turno en ${NEGOCIO_CONFIG.nombre} aquí: ${urlClientes}`);
       window.open(`https://wa.me/?text=${texto}`, '_blank', 'noopener,noreferrer');
     });
@@ -3030,6 +3060,7 @@ function configurarEventosCuenta() {
   const btnCopiarQr = document.getElementById('btnCopiarDesdeQr');
   if (btnCopiarQr) {
     btnCopiarQr.addEventListener('click', async () => {
+      const urlClientes = obtenerUrlPortalClientesActual();
       try {
         await copiarTextoAlPortapapeles(urlClientes);
         mostrarToast('Enlace de reservas copiado.', 'success');
@@ -3161,6 +3192,7 @@ function configurarEventosCuenta() {
         const passEl = document.getElementById('cuentaPasswordNueva');
         if (passEl) passEl.value = '';
         actualizarCabeceraBarbero(true);
+        sincronizarEnlacesPortalCuenta();
         modalDatosCtrl.cerrar();
         mostrarToast('Cuenta y seguridad actualizadas.', 'success');
       } catch (err) {
@@ -3170,23 +3202,6 @@ function configurarEventosCuenta() {
       }
     });
   }
-
-  document.querySelectorAll('[data-wa-rol]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const rol = btn.dataset.waRol;
-      if (!rol) return;
-      btn.disabled = true;
-      try {
-        const res = await cambiarWhatsappActivoAsync(rol);
-        actualizarUIWhatsappActivo();
-        mostrarToast(`WhatsApp activo cambiado a ${res.telefono_visible}.`, 'success');
-      } catch (err) {
-        mostrarToast(err.message || 'No se pudo cambiar el WhatsApp activo.', 'error');
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  });
 }
 
 function esTurnoColaPrioritaria(reserva) {

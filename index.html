@@ -59,6 +59,10 @@
     </div>
   </header>
 
+  <div id="qaModeBanner" class="qa-mode-banner" hidden role="status">
+    🧪 <strong>MODO PRUEBAS (Sandbox)</strong> — Las reservas aquí van únicamente a la cuenta de pruebas y NO afectan la barbería de Frank.
+  </div>
+
   <!-- Presentación Sobria (Sección 1: Entrada) -->
   <section class="hero" id="portalInicio">
     <div class="container">
@@ -148,15 +152,10 @@
         <section class="booking-panel wizard-paso is-active" id="wizardPaso1" data-paso="1">
           <div class="section-header" style="margin-top: 0;">
             <h2 class="section-title">1. Selecciona el servicio</h2>
-            <p class="section-desc">Elige el tratamiento que deseas para tu visita.</p>
+            <p class="section-desc">Toca el servicio que deseas para elegir tu horario al instante.</p>
           </div>
           <div class="services-grid" id="serviciosGrid">
             <!-- Generado dinámicamente -->
-          </div>
-          <div class="wizard-actions wizard-actions-end">
-            <button type="button" id="btnPaso1Continuar" class="btn-primary-large wizard-btn-next">
-              Continuar →
-            </button>
           </div>
         </section>
 
@@ -257,6 +256,7 @@
                 <input type="text" id="domicilioDireccion" class="form-input" maxlength="200" placeholder="Ej: Calle 65 # 8-20, Barrio La Nueva Base (o usa &quot;Mi ubicación&quot;)">
                 <button type="button" id="btnBuscarDireccionDomicilio" class="nav-btn btn-domicilio-buscar">🔍 Buscar</button>
               </div>
+              <div id="domicilioResultadosInline" class="domicilio-resultados" hidden role="listbox" aria-label="Resultados de dirección"></div>
             </div>
 
             <div class="domicilio-map-header">
@@ -349,24 +349,12 @@
             <button type="button" id="btnPaso4Atras" class="btn-secondary wizard-btn-back">
               ← Atrás
             </button>
-            <button type="button" id="btnApartarTurno" class="btn-primary-large wizard-btn-next" disabled>
+            <button type="submit" id="btnSubmit" class="btn-primary-large wizard-btn-next" disabled>
               Apartar turno
             </button>
           </div>
-          <div id="confirmacionDesplegable" class="confirmacion-desplegable" hidden aria-live="polite">
-            <p class="confirmacion-desplegable-titulo">Confirma tu reserva antes de guardarla</p>
-            <p class="confirmacion-desplegable-detalle" id="confirmacionDesplegableDetalle"></p>
-            <div class="confirmacion-desplegable-acciones">
-              <button type="button" id="btnCancelarConfirmacion" class="btn-secondary confirmacion-btn-cancelar">
-                Cancelar
-              </button>
-              <button type="submit" id="btnSubmit" class="btn-primary-large confirmacion-btn-guardar">
-                Confirmar y guardar
-              </button>
-            </div>
-          </div>
           <p class="booking-pending-note" style="color: var(--text-muted); font-size: 0.8rem; text-align: center; margin-top: 8px; margin-bottom: 0;">
-            Tu solicitud quedará pendiente de confirmación del barbero por WhatsApp.
+            Tu solicitud quedará pendiente; el horario se bloquea únicamente cuando el barbero la confirme.
           </p>
         </section>
       </form>
@@ -410,6 +398,16 @@
         <button type="button" id="btnModalBuscarDireccion" class="nav-btn btn-domicilio-buscar">🔍 Buscar</button>
         <button type="button" id="btnModalMiUbicacion" class="nav-btn" style="white-space: nowrap;">📍 Mi ubicación</button>
       </div>
+      <div id="modalDomicilioResultados" class="domicilio-resultados" hidden role="listbox" aria-label="Resultados de búsqueda en mapa"></div>
+
+      <div class="mapa-toolbar">
+        <div class="mapa-capa-switch" role="group" aria-label="Tipo de mapa">
+          <button type="button" id="btnMapaCapaCalles" class="mapa-capa-btn active" data-capa="calles">🗺️ Calles</button>
+          <button type="button" id="btnMapaCapaSatelite" class="mapa-capa-btn" data-capa="satelite">🛰️ Satélite</button>
+        </div>
+        <button type="button" id="btnModalCentrarBarberia" class="nav-btn mapa-btn-barberia" title="Centrar en Frank Barber">💈 Barbería</button>
+      </div>
+      <div id="modalDomicilioDireccionDetectada" class="mapa-direccion-detectada" hidden></div>
 
       <div id="domicilioMap" class="domicilio-map-grande" aria-label="Mapa grande para seleccionar punto de domicilio en Cali"></div>
 

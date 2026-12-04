@@ -1,4 +1,4 @@
-const CACHE_NAME = 'frankbarber-cache-v63';
+const CACHE_NAME = 'frankbarber-cache-v64';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -49,7 +49,8 @@ self.addEventListener('fetch', (event) => {
 
   const parsedUrl = new URL(url);
   const esMismoOrigen = parsedUrl.origin === self.location.origin;
-  const esRecursoApp = esMismoOrigen && /\.(html|js|css|json)(\?.*)?$/i.test(parsedUrl.pathname);
+  if (!esMismoOrigen) return;
+  const esRecursoApp = /\.(html|js|css|json)(\?.*)?$/i.test(parsedUrl.pathname);
 
   // Navegación y recursos de la app (.html, .js, .css, .json): Network-First para evitar caché obsoleta
   if (event.request.mode === 'navigate' || esRecursoApp) {

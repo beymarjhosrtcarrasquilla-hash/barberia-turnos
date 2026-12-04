@@ -73,6 +73,50 @@ export const NEGOCIO_CONFIG = Object.freeze({
   ]
 });
 
+export function esPortalBarbero() {
+  return typeof window !== 'undefined' && /barbero/i.test(window.location?.pathname || '');
+}
+
+export function obtenerRolPortalCliente() {
+  if (typeof window === 'undefined' || !window.location?.search) return 'produccion';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const modo = String(params.get('modo') || '').trim().toLowerCase();
+    const qa = String(params.get('qa') || '').trim().toLowerCase();
+    if (modo === 'pruebas' || modo === 'qa' || qa === '1') return 'qa';
+  } catch (_) {}
+  return 'produccion';
+}
+
+export function esModoPruebasCliente() {
+  return obtenerRolPortalCliente() === 'qa';
+}
+
+export function obtenerUrlPortalPorRol(rol = 'produccion') {
+  const base = String(NEGOCIO_CONFIG.urlPublica || 'https://fran-barbe.pages.dev').replace(/\/+$/, '');
+  return rol === 'qa' ? `${base}/?modo=pruebas` : base;
+}
+
+export function obtenerRolContextoActual() {
+  if (esPortalBarbero()) {
+    try {
+      const raw = typeof sessionStorage !== 'undefined'
+        ? sessionStorage.getItem(STORAGE_KEYS.SUPABASE_SESSION)
+        : null;
+      const sesion = raw ? JSON.parse(raw) : null;
+      const email = String(sesion?.user?.email || '').trim().toLowerCase();
+      return email === 'barbero.prueba@frankbarber.local' ? 'qa' : 'produccion';
+    } catch (_) {
+      return 'produccion';
+    }
+  }
+  return obtenerRolPortalCliente();
+}
+
+function obtenerClaveLocalPorRol(baseKey) {
+  return obtenerRolContextoActual() === 'qa' ? `${baseKey}_qa` : baseKey;
+}
+
 const SERVICIOS_HISTORICOS = {
   'corte-basico': { id: 'corte-basico', nombre: 'Corte Básico', duracionMinutos: 30, precio: 20000, activo: false },
   'corte-completo': { id: 'corte-completo', nombre: 'Corte Completo', duracionMinutos: 45, precio: 30000, activo: false }
@@ -370,25 +414,33 @@ function deserializarHorarioSemanal(texto) {
 
 function leerHorarioSemanalLocal() {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.HORARIO_SEMANAL) || 'null');
+    const raw = JSON.parse(localStorage.getItem(obtenerClaveLocalPorRol(STORAGE_KEYS.HORARIO_SEMANAL)) || 'null');
     if (raw) return normalizarHorarioSemanal(raw);
   } catch (_) {}
   return clonarHorarioSemanalDefault();
 }
 
-let horarioSemanalCache = leerHorarioSemanalLocal();
+const horarioSemanalCachePorRol = {
+  produccion: null,
+  qa: null
+};
 
 function guardarHorarioSemanalLocal(horario) {
   const norm = normalizarHorarioSemanal(horario);
-  horarioSemanalCache = norm;
+  const rol = obtenerRolContextoActual();
+  horarioSemanalCachePorRol[rol] = norm;
   try {
-    localStorage.setItem(STORAGE_KEYS.HORARIO_SEMANAL, JSON.stringify(norm));
+    localStorage.setItem(obtenerClaveLocalPorRol(STORAGE_KEYS.HORARIO_SEMANAL), JSON.stringify(norm));
   } catch (_) {}
   return norm;
 }
 
 export function obtenerHorarioSemanal() {
-  return normalizarHorarioSemanal(horarioSemanalCache);
+  const rol = obtenerRolContextoActual();
+  if (!horarioSemanalCachePorRol[rol]) {
+    horarioSemanalCachePorRol[rol] = leerHorarioSemanalLocal();
+  }
+  return normalizarHorarioSemanal(horarioSemanalCachePorRol[rol]);
 }
 
 export function obtenerDiaSemanaDeFecha(fecha) {
@@ -512,6 +564,11 @@ export function normalizarEstadoReserva(estado) {
   return 'pendiente';
 }
 
+export function estadoBloqueaHorario(estado) {
+  const n = normalizarEstadoReserva(estado);
+  return n === 'confirmado' || n === 'completado';
+}
+
 // Genera franjas horarias sugeridas según el horario de atención (global o por día de la semana)
 export function generarSlotsDisponibles(intervaloMinutos = HORARIOS_CONFIG.intervaloMinutos, fecha = null) {
   const paso = Math.max(10, Math.min(60, Number(intervaloMinutos) || 30));
@@ -585,7 +642,7 @@ export function estaHorarioOcupado(fecha, hora, excluirId = null) {
   return reservas.some(r =>
     r.fecha === fecha &&
     r.hora === hora &&
-    r.estado !== 'cancelado' &&
+    estadoBloqueaHorario(r.estado) &&
     (!excluirId || r.id !== excluirId)
   );
 }
@@ -596,7 +653,7 @@ export function estaHorarioOcupado(fecha, hora, excluirId = null) {
 export function obtenerHorasOcupadasPorFecha(fecha) {
   const reservas = obtenerReservas();
   return reservas
-    .filter(r => r.fecha === fecha && r.estado !== 'cancelado')
+    .filter(r => r.fecha === fecha && estadoBloqueaHorario(r.estado))
     .map(r => r.hora);
 }
 
@@ -791,7 +848,7 @@ export function actualizarReserva(id, cambios = {}) {
   if (cambios.hora !== undefined && !RE_HORA.test(nuevaHora)) {
     throw new Error('Hora inválida.');
   }
-  if (nuevoEstado !== 'cancelado' && estaHorarioOcupado(nuevaFecha, nuevaHora, id)) {
+  if (estadoBloqueaHorario(nuevoEstado) && estaHorarioOcupado(nuevaFecha, nuevaHora, id)) {
     throw new Error(`El horario de las ${nuevaHora} para el ${nuevaFecha} ya está ocupado.`);
   }
 
@@ -1002,6 +1059,38 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     return sesion.access_token;
   };
 
+  const obtenerBarberoIdSesion = () => {
+    const uid = leerSesion()?.user?.id;
+    if (!uid) throw new Error('Sesión de barbero no iniciada.');
+    return uid;
+  };
+
+  const resolverBarberoIdLectura = async () => {
+    const rolActual = obtenerRolContextoActual();
+    if (esPortalBarbero()) {
+      const uid = leerSesion()?.user?.id;
+      if (uid) return uid;
+    }
+    if (whatsappActivoState.barberoId && whatsappActivoState.rolPerfil === rolActual) {
+      return whatsappActivoState.barberoId;
+    }
+    try {
+      const r = await fetch(`${baseUrl}/rest/v1/rpc/obtener_whatsapp_activo`, {
+        method: 'POST',
+        headers: buildHeaders(null),
+        body: JSON.stringify({ p_rol_perfil: rolActual })
+      });
+      if (r.ok) {
+        const data = await r.json();
+        if (data && data.barbero_id) {
+          aplicarWhatsappEnEstado(data);
+          return data.barbero_id;
+        }
+      }
+    } catch (_) {}
+    return null;
+  };
+
   return {
     nombre: 'supabase',
     url: baseUrl,
@@ -1050,6 +1139,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
         user: data.user || null
       };
       guardarSesion(sesion);
+      if (typeof whatsappActivoState === 'object' && whatsappActivoState) {
+        whatsappActivoState.barberoId = null;
+      }
       return sesion;
     },
 
@@ -1092,6 +1184,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
         }).catch(() => {});
       }
       guardarSesion(null);
+      if (typeof whatsappActivoState === 'object' && whatsappActivoState) {
+        whatsappActivoState.barberoId = null;
+      }
     },
 
     getSession() {
@@ -1115,7 +1210,8 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
           p_domicilio_direccion: reserva.modalidad === 'domicilio' ? (reserva.domicilioDireccion || null) : null,
           p_domicilio_distancia_km: reserva.modalidad === 'domicilio' ? (Number(reserva.domicilioDistanciaKm) || 0) : 0,
           p_domicilio_lat: reserva.modalidad === 'domicilio' ? (reserva.domicilioLat ?? null) : null,
-          p_domicilio_lng: reserva.modalidad === 'domicilio' ? (reserva.domicilioLng ?? null) : null
+          p_domicilio_lng: reserva.modalidad === 'domicilio' ? (reserva.domicilioLng ?? null) : null,
+          p_rol_perfil: obtenerRolPortalCliente()
         })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo crear la reserva.'));
@@ -1152,7 +1248,10 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       const r = await fetch(`${baseUrl}/rest/v1/rpc/horas_ocupadas`, {
         method: 'POST',
         headers: buildHeaders(null),
-        body: JSON.stringify({ p_fecha: fecha })
+        body: JSON.stringify({
+          p_fecha: fecha,
+          p_rol_perfil: obtenerRolContextoActual()
+        })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo consultar disponibilidad.'));
       const rows = await r.json();
@@ -1160,7 +1259,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     },
 
     async obtenerBloqueos(fecha) {
-      const r = await fetch(`${baseUrl}/rest/v1/bloqueos_horario?fecha=eq.${encodeURIComponent(fecha)}&select=hora`, {
+      const barberoId = await resolverBarberoIdLectura();
+      const filtroBarbero = barberoId ? `&barbero_id=eq.${encodeURIComponent(barberoId)}` : '';
+      const r = await fetch(`${baseUrl}/rest/v1/bloqueos_horario?fecha=eq.${encodeURIComponent(fecha)}${filtroBarbero}&select=hora`, {
         method: 'GET',
         headers: buildHeaders(null)
       });
@@ -1170,7 +1271,9 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     },
 
     async obtenerDiasCerrados() {
-      const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?select=fecha`, {
+      const barberoId = await resolverBarberoIdLectura();
+      const filtroBarbero = barberoId ? `barbero_id=eq.${encodeURIComponent(barberoId)}&` : '';
+      const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?${filtroBarbero}select=fecha`, {
         method: 'GET',
         headers: buildHeaders(null)
       });
@@ -1184,8 +1287,10 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     },
 
     async obtenerHorarioSemanal() {
+      const barberoId = await resolverBarberoIdLectura();
+      const filtroBarbero = barberoId ? `&barbero_id=eq.${encodeURIComponent(barberoId)}` : '';
       const r = await fetch(
-        `${baseUrl}/rest/v1/dias_cerrados?select=fecha,motivo&fecha=eq.${encodeURIComponent(FECHA_SENTINEL_HORARIO_DIAS)}`,
+        `${baseUrl}/rest/v1/dias_cerrados?select=fecha,motivo&fecha=eq.${encodeURIComponent(FECHA_SENTINEL_HORARIO_DIAS)}${filtroBarbero}`,
         {
           method: 'GET',
           headers: buildHeaders(null)
@@ -1200,11 +1305,13 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
 
     async guardarHorarioSemanal(horario) {
       const token = await asegurarTokenBarbero();
+      const barberoId = obtenerBarberoIdSesion();
       const serializado = serializarHorarioSemanal(horario);
-      const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?on_conflict=fecha`, {
+      const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?on_conflict=barbero_id,fecha`, {
         method: 'POST',
         headers: buildHeaders(token, { Prefer: 'resolution=merge-duplicates,return=representation' }),
         body: JSON.stringify({
+          barbero_id: barberoId,
           fecha: FECHA_SENTINEL_HORARIO_DIAS,
           motivo: serializado,
           creado_en: new Date().toISOString()
@@ -1215,8 +1322,10 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
     },
 
     async obtenerEstadoBarbero() {
+      const barberoId = await resolverBarberoIdLectura();
+      const filtroBarbero = barberoId ? `&barbero_id=eq.${encodeURIComponent(barberoId)}` : '';
       const r = await fetch(
-        `${baseUrl}/rest/v1/dias_cerrados?select=fecha,motivo,creado_en&fecha=eq.${encodeURIComponent(FECHA_SENTINEL_INACTIVO)}`,
+        `${baseUrl}/rest/v1/dias_cerrados?select=fecha,motivo,creado_en&fecha=eq.${encodeURIComponent(FECHA_SENTINEL_INACTIVO)}${filtroBarbero}`,
         {
           method: 'GET',
           headers: buildHeaders(null)
@@ -1231,12 +1340,14 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
 
     async cambiarEstadoBarbero(activo) {
       const token = await asegurarTokenBarbero();
+      const barberoId = obtenerBarberoIdSesion();
       if (!activo) {
         const ahora = new Date().toISOString();
-        const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?on_conflict=fecha`, {
+        const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?on_conflict=barbero_id,fecha`, {
           method: 'POST',
           headers: buildHeaders(token, { Prefer: 'resolution=merge-duplicates,return=representation' }),
           body: JSON.stringify({
+            barbero_id: barberoId,
             fecha: FECHA_SENTINEL_INACTIVO,
             motivo: 'INACTIVO',
             creado_en: ahora
@@ -1256,7 +1367,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       } catch (_) {}
 
       const r = await fetch(
-        `${baseUrl}/rest/v1/dias_cerrados?fecha=eq.${encodeURIComponent(FECHA_SENTINEL_INACTIVO)}`,
+        `${baseUrl}/rest/v1/dias_cerrados?fecha=eq.${encodeURIComponent(FECHA_SENTINEL_INACTIVO)}&barbero_id=eq.${encodeURIComponent(barberoId)}`,
         { method: 'DELETE', headers: buildHeaders(token) }
       );
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo volver a modo activo.'));
@@ -1267,7 +1378,11 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       const r = await fetch(`${baseUrl}/rest/v1/rpc/consultar_reserva_cliente`, {
         method: 'POST',
         headers: buildHeaders(null),
-        body: JSON.stringify({ p_codigo: codigo, p_telefono: telefono })
+        body: JSON.stringify({
+          p_codigo: codigo,
+          p_telefono: telefono,
+          p_rol_perfil: obtenerRolPortalCliente()
+        })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo consultar la reserva.'));
       const data = await r.json();
@@ -1279,7 +1394,10 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       const r = await fetch(`${baseUrl}/rest/v1/rpc/consultar_citas_telefono`, {
         method: 'POST',
         headers: buildHeaders(null),
-        body: JSON.stringify({ p_telefono: telefono })
+        body: JSON.stringify({
+          p_telefono: telefono,
+          p_rol_perfil: obtenerRolPortalCliente()
+        })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudieron consultar las citas.'));
       const rows = await r.json();
@@ -1291,7 +1409,7 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       const r = await fetch(`${baseUrl}/rest/v1/rpc/obtener_whatsapp_activo`, {
         method: 'POST',
         headers: buildHeaders(null),
-        body: JSON.stringify({})
+        body: JSON.stringify({ p_rol_perfil: obtenerRolContextoActual() })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo obtener WhatsApp activo.'));
       return r.json();
@@ -1323,7 +1441,11 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
       const r = await fetch(`${baseUrl}/rest/v1/rpc/cancelar_reserva_cliente`, {
         method: 'POST',
         headers: buildHeaders(null),
-        body: JSON.stringify({ p_codigo: codigo || '', p_telefono: telefono })
+        body: JSON.stringify({
+          p_codigo: codigo || '',
+          p_telefono: telefono,
+          p_rol_perfil: obtenerRolPortalCliente()
+        })
       });
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo cancelar la reserva.'));
       return r.json();
@@ -1344,10 +1466,12 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
 
     async crearReservaManual(reserva) {
       const token = await asegurarTokenBarbero();
+      const barberoId = obtenerBarberoIdSesion();
       const r = await fetch(`${baseUrl}/rest/v1/reservas`, {
         method: 'POST',
         headers: buildHeaders(token, { Prefer: 'return=representation' }),
         body: JSON.stringify({
+          barbero_id: barberoId,
           cliente: reserva.cliente,
           telefono: reserva.telefono,
           email: reserva.email || null,
@@ -1602,18 +1726,19 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
 
     async alternarBloqueoHora(fecha, hora, bloquear) {
       const token = await asegurarTokenBarbero();
+      const barberoId = obtenerBarberoIdSesion();
       if (bloquear) {
         const r = await fetch(`${baseUrl}/rest/v1/bloqueos_horario`, {
           method: 'POST',
           headers: buildHeaders(token, { Prefer: 'return=minimal' }),
-          body: JSON.stringify({ fecha, hora })
+          body: JSON.stringify({ barbero_id: barberoId, fecha, hora })
         });
         if (!r.ok) throw new Error(await parseError(r, 'No se pudo bloquear el horario.'));
         return true;
       }
       const horaSql = hora.length === 5 ? `${hora}:00` : hora;
       const r = await fetch(
-        `${baseUrl}/rest/v1/bloqueos_horario?fecha=eq.${encodeURIComponent(fecha)}&hora=eq.${encodeURIComponent(horaSql)}`,
+        `${baseUrl}/rest/v1/bloqueos_horario?fecha=eq.${encodeURIComponent(fecha)}&hora=eq.${encodeURIComponent(horaSql)}&barbero_id=eq.${encodeURIComponent(barberoId)}`,
         { method: 'DELETE', headers: buildHeaders(token) }
       );
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo liberar el horario.'));
@@ -1622,17 +1747,18 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
 
     async alternarDiaCerrado(fecha, cerrar) {
       const token = await asegurarTokenBarbero();
+      const barberoId = obtenerBarberoIdSesion();
       if (cerrar) {
-        const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados`, {
+        const r = await fetch(`${baseUrl}/rest/v1/dias_cerrados?on_conflict=barbero_id,fecha`, {
           method: 'POST',
-          headers: buildHeaders(token, { Prefer: 'return=minimal' }),
-          body: JSON.stringify({ fecha })
+          headers: buildHeaders(token, { Prefer: 'resolution=merge-duplicates,return=minimal' }),
+          body: JSON.stringify({ barbero_id: barberoId, fecha })
         });
         if (!r.ok) throw new Error(await parseError(r, 'No se pudo cerrar el día.'));
         return true;
       }
       const r = await fetch(
-        `${baseUrl}/rest/v1/dias_cerrados?fecha=eq.${encodeURIComponent(fecha)}`,
+        `${baseUrl}/rest/v1/dias_cerrados?fecha=eq.${encodeURIComponent(fecha)}&barbero_id=eq.${encodeURIComponent(barberoId)}`,
         { method: 'DELETE', headers: buildHeaders(token) }
       );
       if (!r.ok) throw new Error(await parseError(r, 'No se pudo reabrir el día.'));
@@ -1707,7 +1833,7 @@ export async function cargarDisponibilidadFecha(fecha) {
     const horasBloqueadas = obtenerHorasBloqueadas(fecha);
     const duracionPorHora = new Map();
     obtenerReservas()
-      .filter((r) => r.fecha === fecha && r.estado !== 'cancelado')
+      .filter((r) => r.fecha === fecha && estadoBloqueaHorario(r.estado))
       .forEach((r) => {
         const dur = Number(r.duracionMinutos) || HORARIOS_CONFIG.intervaloMinutos;
         const prev = duracionPorHora.get(r.hora) || 0;
@@ -1740,6 +1866,7 @@ export async function crearReservaAsync(datos) {
 }
 
 const whatsappActivoState = {
+  barberoId: null,
   whatsapp: NEGOCIO_CONFIG.whatsapp,
   whatsappUrl: NEGOCIO_CONFIG.whatsappUrl,
   telefonoVisible: NEGOCIO_CONFIG.telefonoVisible,
@@ -1755,6 +1882,7 @@ function aplicarWhatsappEnEstado(data) {
   if (!data || !data.whatsapp) return obtenerWhatsappActivo();
   const wa = String(data.whatsapp).replace(/\D/g, '');
   if (!wa) return obtenerWhatsappActivo();
+  if (data.barbero_id) whatsappActivoState.barberoId = data.barbero_id;
   whatsappActivoState.whatsapp = wa;
   whatsappActivoState.whatsappUrl = `https://wa.me/${wa}`;
   whatsappActivoState.telefonoVisible = data.telefono_visible || `+${wa}`;
@@ -1888,7 +2016,7 @@ export async function alternarActivoServicioAsync(id, activo) {
  */
 function leerEstadoBarberoLocal() {
   try {
-    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.ESTADO_BARBERO) || 'null');
+    const raw = JSON.parse(localStorage.getItem(obtenerClaveLocalPorRol(STORAGE_KEYS.ESTADO_BARBERO)) || 'null');
     if (raw && typeof raw.activo === 'boolean') return raw;
   } catch (_) {}
   return { activo: true, desde: null };
@@ -1896,7 +2024,7 @@ function leerEstadoBarberoLocal() {
 
 function guardarEstadoBarberoLocal(estado) {
   try {
-    localStorage.setItem(STORAGE_KEYS.ESTADO_BARBERO, JSON.stringify(estado));
+    localStorage.setItem(obtenerClaveLocalPorRol(STORAGE_KEYS.ESTADO_BARBERO), JSON.stringify(estado));
   } catch (_) {}
 }
 

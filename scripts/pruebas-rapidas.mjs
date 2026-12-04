@@ -26,12 +26,27 @@ ok('teléfonos inválidos', () => { for (const t of ['2001234567', '300123456', 
 ok('XSS escapado', () => assert.ok(!S.escaparHTML('<img src=x onerror=alert(1)>').includes('<')));
 ok('nombre con HTML rechazado', () => assert.throws(() => S.crearReserva({ ...base, cliente: '<script>alert(1)</script>' })));
 let r;
-ok('crear reserva normaliza teléfono', () => { r = S.crearReserva(base); assert.equal(r.telefono, '+573001234567'); assert.match(r.codigo, /^BARB-\d{4}$/); assert.equal(r.precio, 20000); });
-ok('anti-colisión', () => assert.throws(() => S.crearReserva(base), /ya ha sido reservado/));
+let r2;
+ok('URLs de portal aisladas por rol', () => {
+  assert.equal(S.obtenerUrlPortalPorRol('produccion'), 'https://fran-barbe.pages.dev');
+  assert.equal(S.obtenerUrlPortalPorRol('qa'), 'https://fran-barbe.pages.dev/?modo=pruebas');
+});
+ok('crear reserva normaliza teléfono', () => { r = S.crearReserva(base); assert.equal(r.telefono, '+573001234567'); assert.match(r.codigo, /^BARB-\d{4}$/); assert.equal(r.precio, 20000); assert.equal(r.estado, 'pendiente'); });
+ok('solicitud pendiente NO bloquea el cupo todavía', () => {
+  assert.ok(!S.obtenerHorasOcupadasPorFecha(fecha).includes('10:00'));
+  r2 = S.crearReserva({ ...base, cliente: 'Carlos Ruiz', telefono: '3112223344' });
+  assert.equal(r2.estado, 'pendiente');
+});
+ok('solo turno confirmado bloquea el horario (anti-colisión)', () => {
+  S.actualizarEstadoReserva(r.id, 'confirmado');
+  assert.ok(S.obtenerHorasOcupadasPorFecha(fecha).includes('10:00'));
+  assert.throws(() => S.crearReserva({ ...base, cliente: 'Pedro Gomez', telefono: '3123334455' }), /ya ha sido reservado/);
+  assert.throws(() => S.actualizarEstadoReserva(r2.id, 'confirmado'), /ya está ocupado/);
+});
 ok('bloquear franja', () => { assert.equal(S.alternarBloqueoHora(fecha, '12:00'), true); assert.deepEqual(S.obtenerHorasBloqueadas(fecha), ['12:00']); });
 ok('reserva en franja bloqueada falla', () => assert.throws(() => S.crearReserva({ ...base, hora: '12:00' }), /no está disponible/));
-ok('no bloquear franja con turno', () => assert.throws(() => S.alternarBloqueoHora(fecha, '10:00'), /turno activo/));
-ok('desbloquear franja', () => { assert.equal(S.alternarBloqueoHora(fecha, '12:00'), false); assert.deepEqual(S.obtenerHorasBloqueadas(fecha), []); S.crearReserva({ ...base, hora: '12:00', telefono: '+57 311 222 3344' }); });
+ok('no bloquear franja con turno confirmado', () => assert.throws(() => S.alternarBloqueoHora(fecha, '10:00'), /turno activo/));
+ok('desbloquear franja', () => { assert.equal(S.alternarBloqueoHora(fecha, '12:00'), false); assert.deepEqual(S.obtenerHorasBloqueadas(fecha), []); S.crearReserva({ ...base, hora: '12:00', telefono: '+57 311 222 3344' }, 'confirmado'); });
 ok('bloqueo inválido', () => assert.throws(() => S.alternarBloqueoHora(fecha, '25:99')));
 ok('consulta correcta', () => assert.equal(S.consultarReservaCliente(r.codigo.toLowerCase(), '300 123 4567').id, r.id));
 ok('consulta tel ajeno => null', () => assert.equal(S.consultarReservaCliente(r.codigo, '3119999999'), null));
