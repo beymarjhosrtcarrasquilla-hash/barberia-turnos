@@ -12,7 +12,8 @@
   <meta name="theme-color" content="#0f1217">
   
   <link rel="manifest" href="manifest-barbero.json">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>💈</text></svg>">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-barbero-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
   <link rel="stylesheet" href="styles/main.css">
 </head>
 <body>
@@ -813,20 +814,22 @@
         </div>
       </form>
 
-      <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 18px 0;">
+      <div id="waRoutingSection" hidden>
+        <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 18px 0;">
 
-      <div>
-        <h3 style="font-size: 0.95rem; margin-bottom: 8px;">Enrutamiento de WhatsApp (Clientes)</h3>
-        <p id="waActivoEstado" class="field-hint" style="margin-bottom: 10px; font-weight: 600;">
-          Activo: Pruebas QA (+57 321 6261452)
-        </p>
-        <div style="display: flex; flex-wrap: wrap; gap: 10px;">
-          <button type="button" class="nav-btn" id="btnWaModoQa" data-wa-rol="qa">
-            🧪 Pruebas Beymar (+57 321 6261452)
-          </button>
-          <button type="button" class="nav-btn" id="btnWaModoProd" data-wa-rol="produccion">
-            💈 Producción Frank (+57 316 1778220)
-          </button>
+        <div>
+          <h3 style="font-size: 0.95rem; margin-bottom: 8px;">Enrutamiento de WhatsApp (Clientes)</h3>
+          <p id="waActivoEstado" class="field-hint" style="margin-bottom: 10px; font-weight: 600;">
+            Activo: Producción Frank (+57 316 1778220)
+          </p>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            <button type="button" class="nav-btn" id="btnWaModoQa" data-wa-rol="qa">
+              🧪 Pruebas Beymar (+57 321 6261452)
+            </button>
+            <button type="button" class="nav-btn" id="btnWaModoProd" data-wa-rol="produccion">
+              💈 Producción Frank (+57 316 1778220)
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -937,7 +940,7 @@
   <!-- Pie de Página -->
   <footer>
     <div class="container">
-      <p>© 2026 Frank Barber • Cali, Colombia • Panel de Gestión de Turnos • <a href="./index.html" style="text-decoration: underline;">← Portal Clientes</a> • <a data-negocio-wa href="https://wa.me/573216261452" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">WhatsApp</a> • <a data-negocio-ig href="https://www.instagram.com/frankbarber/" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Instagram</a> • <button type="button" id="btnAbrirSoporte" style="background: none; border: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; padding: 0;">Soporte / Reportar falla</button></p>
+      <p>© 2026 Frank Barber • Cali, Colombia • Panel de Gestión de Turnos • <a href="./index.html" style="text-decoration: underline;">← Portal Clientes</a> • <a data-negocio-wa href="https://wa.me/573161778220" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">WhatsApp</a> • <a data-negocio-ig href="https://www.instagram.com/la_frank69/" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Instagram</a> • <button type="button" id="btnAbrirSoporte" style="background: none; border: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; padding: 0;">Soporte / Reportar falla</button></p>
     </div>
   </footer>
 

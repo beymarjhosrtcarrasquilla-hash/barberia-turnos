@@ -6,6 +6,7 @@ import {
   calcularDistanciaKm,
   calcularRecargoDomicilio,
   esCoordenadaBaseBarberia,
+  construirUrlMapsDomicilio,
   generarSlotsDisponibles,
   esHoraEnHorarioAtencion,
   obtenerHorarioDia,
@@ -1923,12 +1924,17 @@ function construirDescripcionCalendario(reserva, duracionMin) {
   const basePrecio = Number(reserva.precio) || 0;
   const totalMostrar = reserva.total != null ? Number(reserva.total) : (basePrecio + recargo);
 
+  const mapsLink = esDomicilio
+    ? construirUrlMapsDomicilio(reserva)
+    : (NEGOCIO_CONFIG.mapsUrl || '');
+
   const lineas = [
     `Servicio: ${reserva.servicioNombre}`,
     reserva.cliente ? `Cliente: ${reserva.cliente}` : '',
     `Fecha y hora: ${reserva.fecha} ${reserva.hora} (hora Colombia)`,
     `Duración: ${duracionMin} min`,
     `Ubicación: ${obtenerUbicacionReserva(reserva)}`,
+    mapsLink ? `Cómo llegar (Maps): ${mapsLink}` : '',
     totalMostrar > 0 ? `Total: ${formatearCOP(totalMostrar)}` : '',
     reserva.notas ? `Notas: ${reserva.notas}` : ''
   ].filter(Boolean);

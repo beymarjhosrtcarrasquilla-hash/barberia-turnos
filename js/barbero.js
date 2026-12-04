@@ -2823,6 +2823,11 @@ function renderizarServiciosBarbero() {
 
 function actualizarUIWhatsappActivo() {
   const wa = obtenerWhatsappActivo();
+  const actual = obtenerBarberoActualSupabase();
+  const esCuentaQa = (actual?.email || '').toLowerCase() === 'barbero.prueba@frankbarber.local';
+  const waSec = document.getElementById('waRoutingSection');
+  if (waSec) waSec.hidden = !esCuentaQa;
+
   const estadoEl = document.getElementById('waActivoEstado');
   const btnQa = document.getElementById('btnWaModoQa');
   const btnProd = document.getElementById('btnWaModoProd');

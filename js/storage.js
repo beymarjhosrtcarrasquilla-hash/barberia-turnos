@@ -42,8 +42,8 @@ export const NEGOCIO_CONFIG = Object.freeze({
   whatsappUrl: 'https://wa.me/573161778220',
   whatsappProduccion: '573161778220',
   whatsappPruebas: '573216261452',
-  instagram: '@frankbarber',
-  instagramUrl: 'https://www.instagram.com/frankbarber/',
+  instagram: '@la_frank69',
+  instagramUrl: 'https://www.instagram.com/la_frank69/',
   moneda: 'COP',
   servicios: [
     {
@@ -1656,8 +1656,15 @@ export function crearAdaptadorSupabase({ url, anonKey }) {
         if (fnRes.ok) {
           return await fnRes.json();
         }
-      } catch (_) {
-        // Respaldo directo a tabla soporte_tickets si la Edge Function no responde
+        if (fnRes.status === 400 || fnRes.status === 429) {
+          const errData = await fnRes.json().catch(() => ({}));
+          throw new Error(errData.error || 'Espera un momento antes de enviar otro reporte.');
+        }
+      } catch (err) {
+        if (err && /espera|caracteres|duplicado|demasiados|problema/i.test(err.message || '')) {
+          throw err;
+        }
+        // Respaldo directo a tabla soporte_tickets solo si la Edge Function no responde
       }
       const r = await fetch(`${baseUrl}/rest/v1/soporte_tickets`, {
         method: 'POST',
@@ -1752,7 +1759,7 @@ function aplicarWhatsappEnEstado(data) {
   whatsappActivoState.whatsappUrl = `https://wa.me/${wa}`;
   whatsappActivoState.telefonoVisible = data.telefono_visible || `+${wa}`;
   whatsappActivoState.nombre = data.nombre || NEGOCIO_CONFIG.nombre;
-  whatsappActivoState.rolPerfil = data.rol_perfil || 'qa';
+  whatsappActivoState.rolPerfil = data.rol_perfil || 'produccion';
   inicializarContactoNegocio();
   return obtenerWhatsappActivo();
 }
@@ -2158,7 +2165,12 @@ export function inicializarContactoNegocio() {
     if (v) el.textContent = v;
   });
   document.querySelectorAll('[data-negocio-wa]').forEach((el) => {
-    if (whatsappActivoState.whatsappUrl) el.href = whatsappActivoState.whatsappUrl;
+    if (whatsappActivoState.whatsappUrl) {
+      const actualHref = el.getAttribute('href') || '';
+      const qIdx = actualHref.indexOf('?');
+      const query = qIdx >= 0 ? actualHref.slice(qIdx) : '';
+      el.href = `${whatsappActivoState.whatsappUrl}${query}`;
+    }
     if (whatsappActivoState.telefonoVisible) {
       el.title = `WhatsApp (${whatsappActivoState.telefonoVisible})`;
       el.setAttribute('aria-label', `Escribir por WhatsApp (${whatsappActivoState.telefonoVisible})`);

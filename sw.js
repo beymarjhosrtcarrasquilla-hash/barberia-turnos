@@ -1,9 +1,8 @@
-const CACHE_NAME = 'frankbarber-cache-v62';
+const CACHE_NAME = 'frankbarber-cache-v63';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './barbero.html',
-  './comparador.html',
   './styles/main.css',
   './js/config.js',
   './js/qr.js',
@@ -11,7 +10,12 @@ const ASSETS_TO_CACHE = [
   './js/app.js',
   './js/barbero.js',
   './manifest.json',
-  './manifest-barbero.json'
+  './manifest-barbero.json',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-barbero-192.png',
+  './icon-barbero-512.png',
+  './apple-touch-icon.png'
 ];
 
 self.addEventListener('install', (event) => {
