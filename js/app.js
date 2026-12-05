@@ -1339,21 +1339,27 @@ function crearMapaBaseLeaflet(L, mapEl) {
   const base = NEGOCIO_CONFIG.coordenadasBase || { lat: 3.454597, lng: -76.4882507 };
   const centro = ultimaUbicacionPendiente || base;
   const mapa = L.map(mapEl, { zoomControl: true }).setView([centro.lat, centro.lng], 16);
-  const calles = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  const calles = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    maxNativeZoom: 18,
     maxZoom: 19,
-    subdomains: 'abcd',
-    attribution: '&copy; OpenStreetMap &copy; CARTO'
+    attribution: '&copy; Esri, OpenStreetMap'
   });
   const satBase = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxNativeZoom: 18,
     maxZoom: 19,
     attribution: '&copy; Esri'
   });
-  const satLabels = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
+  const satVias = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+    maxNativeZoom: 18,
     maxZoom: 19,
-    subdomains: 'abcd',
     pane: 'overlayPane'
   });
-  const satelite = L.layerGroup([satBase, satLabels]);
+  const satLugares = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+    maxNativeZoom: 18,
+    maxZoom: 19,
+    pane: 'overlayPane'
+  });
+  const satelite = L.layerGroup([satBase, satVias, satLugares]);
   mapa._capasFb = { calles, satelite };
   aplicarCapaMapa(mapa, capaMapaActiva);
 
